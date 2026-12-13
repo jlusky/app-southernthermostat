@@ -17,6 +17,7 @@ import voluptuous as vol
 from .const import (
     CONF_DEFAULT_DURATION,
     CONF_HIDE_SOURCE,
+    CONF_MIN_RUNTIME,
     CONF_RUN_FAN_MODE,
     CONF_SOURCE,
     DOMAIN,
@@ -64,6 +65,7 @@ async def async_setup_entry(
         source_entity_id,
         entry.options.get(CONF_RUN_FAN_MODE),
         _duration_from_options(entry),
+        entry.options.get(CONF_MIN_RUNTIME, 0),
     )
     await timer.async_setup()
     entry.runtime_data = timer

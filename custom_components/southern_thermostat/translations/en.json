@@ -19,12 +19,14 @@
         "data": {
           "run_fan_mode": "Fan mode while the timer runs",
           "hide_source": "Hide the original thermostat",
-          "default_duration": "Default timer duration"
+          "default_duration": "Default timer duration",
+          "min_runtime": "Minimum runtime per hour"
         },
         "data_description": {
           "run_fan_mode": "The fan mode that keeps the fan running. When the timer ends, the fan goes back to the mode it was in before, such as Auto.",
           "hide_source": "Hide the original thermostat entity so that only the new one shows on dashboards. It still works, and is unhidden when you delete this thermostat.",
-          "default_duration": "How long the fan runs when the timer starts without a duration. You can change it later with the Fan timer duration entity."
+          "default_duration": "How long the fan runs when the timer starts without a duration. You can change it later with the Fan timer duration entity.",
+          "min_runtime": "At the start of each hour, if the heating, cooling or fan ran for less than this many minutes in the past hour, the fan runs for this many minutes. 0 turns this off. You can change it later with the Minimum runtime per hour entity."
         }
       }
     },
@@ -72,11 +74,17 @@
     "number": {
       "fan_timer_duration": {
         "name": "Fan timer duration"
+      },
+      "min_runtime": {
+        "name": "Minimum runtime per hour"
       }
     },
     "sensor": {
       "fan_timer_ends": {
         "name": "Fan timer ends"
+      },
+      "runtime_this_hour": {
+        "name": "Runtime this hour"
       }
     },
     "switch": {

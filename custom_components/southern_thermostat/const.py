@@ -10,6 +10,7 @@ CONF_SOURCE: Final = "source"
 CONF_RUN_FAN_MODE: Final = "run_fan_mode"
 CONF_DEFAULT_DURATION: Final = "default_duration"
 CONF_HIDE_SOURCE: Final = "hide_source"
+CONF_MIN_RUNTIME: Final = "min_runtime"
 
 ATTR_DURATION: Final = "duration"
 ATTR_FAN_MODE: Final = "fan_mode"
@@ -25,5 +26,6 @@ SERVICE_CANCEL_FAN_TIMER: Final = "cancel_fan_timer"
 DEFAULT_DURATION_MINUTES: Final = 30
 MIN_DURATION_MINUTES: Final = 1
 MAX_DURATION_MINUTES: Final = 24 * 60
+MAX_MIN_RUNTIME_MINUTES: Final = 60
 
 STORAGE_VERSION: Final = 1

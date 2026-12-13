@@ -11,11 +11,17 @@
     "number": {
       "fan_timer_duration": {
         "default": "mdi:timer-cog-outline"
+      },
+      "min_runtime": {
+        "default": "mdi:fan-auto"
       }
     },
     "sensor": {
       "fan_timer_ends": {
         "default": "mdi:timer-sand"
+      },
+      "runtime_this_hour": {
+        "default": "mdi:fan-clock"
       }
     }
   },

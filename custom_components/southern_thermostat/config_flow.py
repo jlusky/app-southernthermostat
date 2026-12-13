@@ -18,10 +18,12 @@ import voluptuous as vol
 from .const import (
     CONF_DEFAULT_DURATION,
     CONF_HIDE_SOURCE,
+    CONF_MIN_RUNTIME,
     CONF_RUN_FAN_MODE,
     CONF_SOURCE,
     DEFAULT_DURATION_MINUTES,
     DOMAIN,
+    MAX_MIN_RUNTIME_MINUTES,
 )
 from .fan_timer import guess_run_fan_mode
 
@@ -116,6 +118,7 @@ class SouthernThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_RUN_FAN_MODE: user_input[CONF_RUN_FAN_MODE],
                     CONF_HIDE_SOURCE: user_input[CONF_HIDE_SOURCE],
                     CONF_DEFAULT_DURATION: user_input[CONF_DEFAULT_DURATION],
+                    CONF_MIN_RUNTIME: user_input.get(CONF_MIN_RUNTIME, 0),
                 },
             )
 
@@ -125,6 +128,15 @@ class SouthernThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_DEFAULT_DURATION, default={"minutes": DEFAULT_DURATION_MINUTES}
             )
         ] = selector.DurationSelector()
+        schema[vol.Required(CONF_MIN_RUNTIME, default=0)] = selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0,
+                max=MAX_MIN_RUNTIME_MINUTES,
+                step=1,
+                unit_of_measurement="min",
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        )
         return self.async_show_form(
             step_id="fan",
             data_schema=vol.Schema(schema),

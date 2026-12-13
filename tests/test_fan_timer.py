@@ -7,6 +7,8 @@ from datetime import timedelta
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.entity_component import async_update_entity
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
@@ -265,3 +267,125 @@ async def test_timer_survives_reload(
     await hass.async_block_till_done()
     assert hass.states.get(SWITCH).state == "off"
     assert calls[-1].data["fan_mode"] == "Auto low"
+
+
+MIN_RUNTIME = "number.upstairs_southern_minimum_runtime_per_hour"
+RUNTIME = "sensor.upstairs_southern_runtime_this_hour"
+
+
+def _top_of_next_hour():
+    now = dt_util.now()
+    return (now + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
+
+
+async def _move_to(hass: HomeAssistant, freezer: FrozenDateTimeFactory, moment):
+    freezer.move_to(moment)
+    async_fire_time_changed(hass, moment)
+    await hass.async_block_till_done()
+
+
+async def _set_min_runtime(hass: HomeAssistant, minutes: float) -> None:
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": MIN_RUNTIME, "value": minutes},
+        blocking=True,
+    )
+
+
+async def test_hourly_minimum_runs_fan_every_quiet_hour(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """A quiet hour gets a make-up run, and the make-up run does not count."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    hour = _top_of_next_hour()
+    await _move_to(hass, freezer, hour + timedelta(minutes=1))
+    await _set_min_runtime(hass, 10)
+
+    await _move_to(hass, freezer, hour + timedelta(hours=1))
+    assert calls[-1].data == {"entity_id": SOURCE, "fan_mode": "Low"}
+    assert hass.states.get(SWITCH).state == "on"
+    set_source(hass, fan_mode="Low", hvac_action="fan")
+    await hass.async_block_till_done()
+
+    await _move_to(hass, freezer, hour + timedelta(hours=1, minutes=10, seconds=1))
+    assert calls[-1].data["fan_mode"] == "Auto low"
+    assert hass.states.get(SWITCH).state == "off"
+    set_source(hass, fan_mode="Auto low", hvac_action="idle")
+    await hass.async_block_till_done()
+
+    # The make-up run belonged to the previous hour, so this hour is short too.
+    await _move_to(hass, freezer, hour + timedelta(hours=2))
+    assert len(calls) == 3
+    assert calls[-1].data["fan_mode"] == "Low"
+
+
+async def test_hourly_minimum_met_by_hvac(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Heating for longer than the minimum means no make-up run."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    hour = _top_of_next_hour()
+    await _move_to(hass, freezer, hour + timedelta(minutes=1))
+    await _set_min_runtime(hass, 10)
+
+    set_source(hass, hvac_action="heating")
+    await hass.async_block_till_done()
+    await _move_to(hass, freezer, hour + timedelta(minutes=16))
+    set_source(hass, hvac_action="idle")
+    await hass.async_block_till_done()
+    await _move_to(hass, freezer, hour + timedelta(minutes=20))
+    await async_update_entity(hass, RUNTIME)
+    assert float(hass.states.get(RUNTIME).state) == 15.0
+
+    await _move_to(hass, freezer, hour + timedelta(hours=1))
+    assert calls == []
+    assert hass.states.get(SWITCH).state == "off"
+
+
+async def test_hourly_minimum_short_hvac_run(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Heating for less than the minimum still gets a make-up run."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    hour = _top_of_next_hour()
+    await _move_to(hass, freezer, hour + timedelta(minutes=1))
+    await _set_min_runtime(hass, 10)
+
+    set_source(hass, hvac_action="cooling")
+    await hass.async_block_till_done()
+    await _move_to(hass, freezer, hour + timedelta(minutes=6))
+    set_source(hass, hvac_action="idle")
+    await hass.async_block_till_done()
+
+    await _move_to(hass, freezer, hour + timedelta(hours=1))
+    assert calls[-1].data["fan_mode"] == "Low"
+
+
+async def test_hourly_minimum_off_by_default(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """With the minimum at 0, nothing happens at the top of the hour."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    assert hass.states.get(MIN_RUNTIME).state == "0"
+    await _move_to(hass, freezer, _top_of_next_hour())
+    assert calls == []
+
+
+async def test_hourly_minimum_leaves_user_timer_alone(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """A timer someone started is not cut short or replaced."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    hour = _top_of_next_hour()
+    await _move_to(hass, freezer, hour - timedelta(minutes=2))
+    await _set_min_runtime(hass, 10)
+    await hass.services.async_call(
+        "southern_thermostat",
+        "start_fan_timer",
+        {"entity_id": CLIMATE, "duration": {"minutes": 45}},
+        blocking=True,
+    )
+    await _move_to(hass, freezer, hour)
+    assert len(calls) == 1
+    assert hass.states.get(SWITCH).state == "on"

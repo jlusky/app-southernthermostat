@@ -10,8 +10,10 @@ from typing import Any
 from homeassistant.components.climate import (
     ATTR_FAN_MODE,
     ATTR_FAN_MODES,
+    ATTR_HVAC_ACTION,
     DOMAIN as CLIMATE_DOMAIN,
     SERVICE_SET_FAN_MODE,
+    HVACAction,
 )
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import (
@@ -26,6 +28,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
     async_track_state_change_event,
+    async_track_time_change,
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -37,6 +40,15 @@ from .const import (
     MIN_DURATION_MINUTES,
     STORAGE_VERSION,
 )
+
+# hvac_action values that mean the system is not moving air.
+_NOT_RUNNING_ACTIONS = {HVACAction.IDLE, HVACAction.OFF}
+
+
+def _hour_start(moment: datetime) -> datetime:
+    """Return the start of the local hour that moment falls in."""
+    return dt_util.as_local(moment).replace(minute=0, second=0, microsecond=0)
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,6 +78,7 @@ class FanTimer:
         source_entity_id: str,
         run_fan_mode: str | None,
         default_duration: timedelta,
+        min_runtime_minutes: float = 0,
     ) -> None:
         """Initialize the timer."""
         self.hass = hass
@@ -82,6 +95,15 @@ class FanTimer:
         self._unsub_expire: CALLBACK_TYPE | None = None
         self._unsub_source: CALLBACK_TYPE | None = None
         self._listeners: list[Callable[[], None]] = []
+        # Hourly minimum runtime: seconds the HVAC or fan ran this hour, up
+        # to _runtime_checked_at, and whether it is running now.
+        self.min_runtime_minutes = min_runtime_minutes
+        self._runtime_seconds = 0.0
+        self._runtime_checked_at = dt_util.utcnow()
+        self._running = False
+        # True while the timer runs only to make up an hour's minimum runtime.
+        self.minimum_run = False
+        self._unsub_hourly: CALLBACK_TYPE | None = None
 
     @property
     def active(self) -> bool:
@@ -123,7 +145,15 @@ class FanTimer:
             self._pending_restore = data.get("pending_restore")
             if (ends_at := data.get("ends_at")) is not None:
                 self.ends_at = dt_util.parse_datetime(ends_at)
+            self.minimum_run = data.get("minimum_run", False) and self.active
+            if (min_runtime := data.get("min_runtime_minutes")) is not None:
+                self.min_runtime_minutes = min_runtime
+            self._async_resume_runtime(data)
 
+        self._running = self._is_running(self.source_state)
+        self._unsub_hourly = async_track_time_change(
+            self.hass, self._async_hourly_check, minute=0, second=0
+        )
         self._unsub_source = async_track_state_change_event(
             self.hass, self.source_entity_id, self._async_source_changed
         )
@@ -146,6 +176,9 @@ class FanTimer:
         if self._unsub_source is not None:
             self._unsub_source()
             self._unsub_source = None
+        if self._unsub_hourly is not None:
+            self._unsub_hourly()
+            self._unsub_hourly = None
 
     async def async_remove_storage(self) -> None:
         """Delete saved timer state when the config entry is removed."""
@@ -159,8 +192,26 @@ class FanTimer:
         self._async_save()
         self._async_notify()
 
+    async def async_set_min_runtime(self, minutes: float) -> None:
+        """Set the minimum minutes per hour the fan should run (0 turns it off)."""
+        self.min_runtime_minutes = minutes
+        self._async_save()
+        self._async_notify()
+
+    @property
+    def runtime_this_hour(self) -> timedelta:
+        """Return how long the HVAC or fan has run since the hour began."""
+        seconds = self._runtime_seconds
+        if self._running:
+            seconds += (dt_util.utcnow() - self._runtime_checked_at).total_seconds()
+        return timedelta(seconds=seconds)
+
     async def async_start(
-        self, duration: timedelta | None = None, fan_mode: str | None = None
+        self,
+        duration: timedelta | None = None,
+        fan_mode: str | None = None,
+        *,
+        minimum_run: bool = False,
     ) -> None:
         """Start, or restart, the fan timer."""
         duration = duration or self.duration
@@ -199,8 +250,10 @@ class FanTimer:
 
         self._pending_restore = None
         self.active_fan_mode = run_mode
+        self.minimum_run = minimum_run
         self.ends_at = dt_util.utcnow() + duration
         self._schedule_expire()
+        self._async_update_running(self._is_running(state))
         self._async_save()
         self._async_notify()
 
@@ -249,6 +302,8 @@ class FanTimer:
         self.ends_at = None
         self.active_fan_mode = None
         self.restore_fan_mode = None
+        self.minimum_run = False
+        self._async_update_running(self._is_running(self.source_state))
         self._async_save()
         self._async_notify()
 
@@ -310,6 +365,7 @@ class FanTimer:
     async def _async_source_changed(self, event: Event[EventStateChangedData]) -> None:
         new_state = event.data["new_state"]
         old_state = event.data["old_state"]
+        self._async_update_running(self._is_running(new_state))
         if new_state is None:
             return
 
@@ -336,6 +392,85 @@ class FanTimer:
             )
             self._clear()
 
+    # Hourly minimum runtime ----------------------------------------------
+
+    def _is_running(self, state: State | None) -> bool:
+        """Return True if the thermostat is moving air: HVAC running or fan on."""
+        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return False
+        action = state.attributes.get(ATTR_HVAC_ACTION)
+        if action is not None and action not in _NOT_RUNNING_ACTIONS:
+            # Fan-only during a make-up run is the make-up run itself.
+            return not (self.minimum_run and action == HVACAction.FAN)
+        if self.minimum_run:
+            # A make-up run belongs to the hour that fell short, so it does
+            # not count toward the hour it runs in.
+            return False
+        fan_mode = state.attributes.get(ATTR_FAN_MODE)
+        return fan_mode is not None and fan_mode in (
+            self.active_fan_mode,
+            self.run_fan_mode,
+        )
+
+    @callback
+    def _async_update_running(self, running: bool) -> None:
+        now = dt_util.utcnow()
+        if self._running:
+            self._runtime_seconds += (now - self._runtime_checked_at).total_seconds()
+        self._runtime_checked_at = now
+        if running != self._running:
+            self._running = running
+            self._async_save()
+            self._async_notify()
+
+    @callback
+    def _async_resume_runtime(self, data: dict[str, Any]) -> None:
+        """Carry this hour's runtime across a restart.
+
+        The time Home Assistant was stopped counts as running if the
+        thermostat was running when it stopped.
+        """
+        if (checked_at := data.get("runtime_checked_at")) is None:
+            return
+        saved_at = dt_util.parse_datetime(checked_at)
+        now = dt_util.utcnow()
+        if saved_at is None or _hour_start(saved_at) != _hour_start(now):
+            return
+        seconds = data.get("runtime_seconds", 0.0)
+        if data.get("running"):
+            seconds += (now - saved_at).total_seconds()
+        self._runtime_seconds = seconds
+        self._runtime_checked_at = now
+
+    async def _async_hourly_check(self, now: datetime) -> None:
+        """At the top of the hour, run the fan if it ran too little last hour."""
+        self._async_update_running(self._running)
+        ran = timedelta(seconds=self._runtime_seconds)
+        self._runtime_seconds = 0.0
+        self._async_save()
+        self._async_notify()
+
+        minimum = timedelta(minutes=self.min_runtime_minutes)
+        if not minimum or ran >= minimum:
+            return
+        if self.active and not self.minimum_run:
+            # A timer someone started is running; leave it alone.
+            return
+        _LOGGER.debug(
+            "%s ran %s last hour, less than the minimum %s; running the fan",
+            self.source_entity_id,
+            ran,
+            minimum,
+        )
+        try:
+            await self.async_start(minimum, minimum_run=True)
+        except HomeAssistantError as err:
+            _LOGGER.warning(
+                "Could not run the fan of %s for its hourly minimum: %s",
+                self.source_entity_id,
+                err,
+            )
+
     @callback
     def _async_save(self) -> None:
         self._store.async_delay_save(self._data_to_save, 1)
@@ -348,6 +483,11 @@ class FanTimer:
             "restore_fan_mode": self.restore_fan_mode,
             "active_fan_mode": self.active_fan_mode,
             "pending_restore": self._pending_restore,
+            "min_runtime_minutes": self.min_runtime_minutes,
+            "runtime_seconds": self.runtime_this_hour.total_seconds(),
+            "runtime_checked_at": dt_util.utcnow().isoformat(),
+            "running": self._running,
+            "minimum_run": self.minimum_run,
         }
 
 

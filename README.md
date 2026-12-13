@@ -16,6 +16,8 @@ For each thermostat you add:
 | Fan timer (`switch`) | Turn on to run the fan for the set duration. Turn off to stop early and put the fan mode back now. |
 | Fan timer duration (`number`) | How many minutes the fan runs when you turn on the Fan timer switch. |
 | Fan timer ends (`sensor`) | When the running timer ends. |
+| Minimum runtime per hour (`number`) | Minutes per hour the system should move air. 0 turns it off. See [Minimum runtime per hour](#minimum-runtime-per-hour). |
+| Runtime this hour (`sensor`) | Minutes the heating, cooling or fan has run since the start of the hour. |
 
 These show up on the original thermostat's device page.
 
@@ -27,6 +29,19 @@ These show up on the original thermostat's device page.
 - **Change the fan mode yourself while it runs** (in Home Assistant or at the thermostat): the timer stops and leaves the fan as you set it.
 - **Home Assistant restarts:** the timer carries on. If it ran out while Home Assistant was stopped, the fan mode is put back as soon as Home Assistant starts.
 - **Thermostat offline when the timer ends:** the fan mode is put back when it comes back online.
+
+## Minimum runtime per hour
+
+Set **Minimum runtime per hour** to keep air moving, for example to even out temperatures between rooms or to keep air filtered. At the start of each hour, if the thermostat ran for less than that many minutes in the past hour, the fan timer runs the fan for that many minutes. Then the fan goes back to the mode it was in before, as with any fan timer.
+
+What counts as running:
+
+- Heating, cooling, or anything else the thermostat reports as running in its HVAC action.
+- The fan running because its fan mode is set to run it (for example Low), including a fan timer you started.
+
+A make-up run at the start of an hour counts toward the hour that fell short, not the hour it runs in. So with a 10 minute minimum and a quiet system, the fan runs for the first 10 minutes of every hour. Heating or cooling during a make-up run still counts toward the new hour.
+
+If a fan timer you started is running at the top of the hour, it is left alone. Runtime carries across Home Assistant restarts within the same hour.
 
 ## Install
 
@@ -45,7 +60,7 @@ Copy `custom_components/southern_thermostat` into the `custom_components` folder
 
 1. Go to **Settings > Devices & services > Helpers**, select **Create helper**, and choose **Southern Thermostat**.
 2. Pick the thermostat to add a fan timer to. Its fan must support fan modes.
-3. Choose the fan mode that runs the fan, and the default timer duration.
+3. Choose the fan mode that runs the fan, the default timer duration, and optionally a minimum runtime per hour.
 
 By default, the original thermostat entity is hidden so that only the new one shows on dashboards. It keeps working, and it is unhidden if you delete the Southern Thermostat. To change this, or the fan mode the timer uses, select **Configure** on the Southern Thermostat helper.
 
@@ -126,6 +141,8 @@ entities:
   - switch.upstairs_thermostat_fan_timer
   - number.upstairs_thermostat_fan_timer_duration
   - sensor.upstairs_thermostat_fan_timer_ends
+  - number.upstairs_thermostat_minimum_runtime_per_hour
+  - sensor.upstairs_thermostat_runtime_this_hour
 ```
 
 ## Development
