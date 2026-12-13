@@ -76,3 +76,26 @@ async def test_no_fan_modes(hass: HomeAssistant) -> None:
         result["flow_id"], {"source": SOURCE}
     )
     assert result["errors"] == {"source": "no_fan_modes"}
+
+
+async def test_invalid_default_duration(hass: HomeAssistant) -> None:
+    """A default duration over 24 hours is refused with a form error."""
+    set_source(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"source": SOURCE}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "run_fan_mode": "Low",
+            "hide_source": True,
+            "run_when_off": False,
+            "default_duration": {"hours": 25},
+            "min_runtime": 0,
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"default_duration": "invalid_duration"}

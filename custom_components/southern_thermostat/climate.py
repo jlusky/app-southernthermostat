@@ -19,6 +19,8 @@ from homeassistant.components.climate import (
     ATTR_MIN_TEMP,
     ATTR_PRESET_MODE,
     ATTR_PRESET_MODES,
+    ATTR_SWING_HORIZONTAL_MODE,
+    ATTR_SWING_HORIZONTAL_MODES,
     ATTR_SWING_MODE,
     ATTR_SWING_MODES,
     ATTR_TARGET_TEMP_HIGH,
@@ -29,6 +31,7 @@ from homeassistant.components.climate import (
     SERVICE_SET_HUMIDITY,
     SERVICE_SET_HVAC_MODE,
     SERVICE_SET_PRESET_MODE,
+    SERVICE_SET_SWING_HORIZONTAL_MODE,
     SERVICE_SET_SWING_MODE,
     SERVICE_SET_TEMPERATURE,
     SERVICE_TURN_OFF,
@@ -173,6 +176,8 @@ class SouthernThermostat(SouthernThermostatEntity, ClimateEntity):
         self._attr_preset_modes = attrs.get(ATTR_PRESET_MODES)
         self._attr_swing_mode = attrs.get(ATTR_SWING_MODE)
         self._attr_swing_modes = attrs.get(ATTR_SWING_MODES)
+        self._attr_swing_horizontal_mode = attrs.get(ATTR_SWING_HORIZONTAL_MODE)
+        self._attr_swing_horizontal_modes = attrs.get(ATTR_SWING_HORIZONTAL_MODES)
 
         self._attr_supported_features = ClimateEntityFeature(
             attrs.get(ATTR_SUPPORTED_FEATURES, 0)
@@ -225,6 +230,13 @@ class SouthernThermostat(SouthernThermostatEntity, ClimateEntity):
         """Set the swing mode."""
         await self._async_call_source(
             SERVICE_SET_SWING_MODE, {ATTR_SWING_MODE: swing_mode}
+        )
+
+    async def async_set_swing_horizontal_mode(self, swing_horizontal_mode: str) -> None:
+        """Set the horizontal swing mode."""
+        await self._async_call_source(
+            SERVICE_SET_SWING_HORIZONTAL_MODE,
+            {ATTR_SWING_HORIZONTAL_MODE: swing_horizontal_mode},
         )
 
     async def async_set_humidity(self, humidity: int) -> None:

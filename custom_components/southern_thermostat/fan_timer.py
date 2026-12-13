@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from datetime import datetime, timedelta
 import logging
@@ -108,6 +109,11 @@ class FanTimer:
         # True while the timer runs only to make up an hour's minimum runtime.
         self.minimum_run = False
         self._unsub_hourly: CALLBACK_TYPE | None = None
+        # Start, cancel and expiry run one at a time.
+        self._lock = asyncio.Lock()
+        # The fan mode of a restore we sent and the thermostat has not yet
+        # reported. Its report must not count as someone else's change.
+        self._restore_sent: str | None = None
 
     @property
     def active(self) -> bool:
@@ -155,6 +161,8 @@ class FanTimer:
             self._async_resume_runtime(data)
 
         self._running = self._is_running(self.source_state)
+        # Save the runtime baseline so a restart this hour keeps it.
+        self._async_save()
         self._unsub_hourly = async_track_time_change(
             self.hass, self._async_hourly_check, minute=0, second=0
         )
@@ -171,9 +179,8 @@ class FanTimer:
         elif self._pending_restore is not None:
             await self._async_try_pending_restore()
 
-    @callback
-    def async_shutdown(self) -> None:
-        """Stop listening; saved state lets the timer resume on the next start."""
+    async def async_shutdown(self) -> None:
+        """Stop listening and save now, so a reload or restart resumes the timer."""
         if self._unsub_expire is not None:
             self._unsub_expire()
             self._unsub_expire = None
@@ -183,6 +190,9 @@ class FanTimer:
         if self._unsub_hourly is not None:
             self._unsub_hourly()
             self._unsub_hourly = None
+        # Writing now also cancels the pending delayed save, so it cannot
+        # overwrite what the next setup reads.
+        await self._store.async_save(self._data_to_save())
 
     async def async_remove_storage(self) -> None:
         """Delete saved timer state when the config entry is removed."""
@@ -218,6 +228,12 @@ class FanTimer:
         minimum_run: bool = False,
     ) -> None:
         """Start, or restart, the fan timer."""
+        async with self._lock:
+            await self._async_start(duration, fan_mode, minimum_run)
+
+    async def _async_start(
+        self, duration: timedelta | None, fan_mode: str | None, minimum_run: bool
+    ) -> None:
         duration = duration or self.duration
         minutes = duration.total_seconds() / 60
         if not MIN_DURATION_MINUTES <= minutes <= MAX_DURATION_MINUTES:
@@ -243,10 +259,16 @@ class FanTimer:
                 },
             )
 
-        if not self.active:
+        previous = (self.ends_at, self.active_fan_mode, self.minimum_run)
+        was_active = self.active
+        if not was_active:
             # Only remember the mode from before the first start, so that
             # extending a running timer still goes back to the original mode.
-            self.restore_fan_mode = state.attributes.get(ATTR_FAN_MODE)
+            # A restore we sent but the thermostat has not reported yet is
+            # its real fan mode.
+            self.restore_fan_mode = self._restore_sent or state.attributes.get(
+                ATTR_FAN_MODE
+            )
             if self.restore_fan_mode is None:
                 self.restore_fan_mode = next(
                     (mode for mode in fan_modes if "auto" in mode.lower()), None
@@ -261,15 +283,32 @@ class FanTimer:
         self._async_save()
         self._async_notify()
 
-        if state.attributes.get(ATTR_FAN_MODE) != run_mode:
+        # After a restore we sent, the reported fan mode may be stale, so send
+        # the run mode even if the thermostat seems to be in it already.
+        if (
+            state.attributes.get(ATTR_FAN_MODE) != run_mode
+            or self._restore_sent is not None
+        ):
             try:
                 await self._async_set_source_fan_mode(run_mode)
             except HomeAssistantError:
-                self._clear()
+                if was_active:
+                    # Keep the timer that was already running, and the fan
+                    # mode it returns to.
+                    self.ends_at, self.active_fan_mode, self.minimum_run = previous
+                    self._schedule_expire()
+                    self._async_save()
+                    self._async_notify()
+                else:
+                    self._clear()
                 raise
 
     async def async_cancel(self, restore: bool = True) -> None:
         """Stop the timer, and put the fan mode back unless restore is False."""
+        async with self._lock:
+            await self._async_cancel(restore)
+
+    async def _async_cancel(self, restore: bool) -> None:
         if not self.active:
             return
         restore_mode = self.restore_fan_mode
@@ -312,6 +351,13 @@ class FanTimer:
         self._async_notify()
 
     async def _async_expire(self, _now: datetime) -> None:
+        async with self._lock:
+            if self.ends_at is None or self.ends_at > dt_util.utcnow():
+                # Cancelled or restarted while waiting for the lock.
+                return
+            await self._async_end()
+
+    async def _async_end(self) -> None:
         self._unsub_expire = None
         restore_mode = self.restore_fan_mode
         _LOGGER.debug(
@@ -334,8 +380,9 @@ class FanTimer:
             self._pending_restore = fan_mode
             self._async_save()
             return
-        if state.attributes.get(ATTR_FAN_MODE) == fan_mode:
-            return
+        # Send it even if the thermostat seems to be in this mode already:
+        # its report can lag behind a fan mode we just set.
+        self._restore_sent = fan_mode
         try:
             await self._async_set_source_fan_mode(fan_mode)
         except HomeAssistantError as err:
@@ -377,10 +424,19 @@ class FanTimer:
             await self._async_try_pending_restore()
             return
 
+        new_mode = new_state.attributes.get(ATTR_FAN_MODE)
+        if self._restore_sent is not None and new_mode in (
+            self._restore_sent,
+            self.active_fan_mode,
+        ):
+            # The thermostat caught up with the restore we sent (or with a
+            # newer timer start): not a change made by someone else.
+            self._restore_sent = None
+            return
+
         if not self.active or old_state is None:
             return
         old_mode = old_state.attributes.get(ATTR_FAN_MODE)
-        new_mode = new_state.attributes.get(ATTR_FAN_MODE)
         if (
             new_mode is not None
             and old_mode is not None

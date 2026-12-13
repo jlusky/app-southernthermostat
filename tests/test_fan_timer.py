@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import timedelta
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_component import async_update_entity
 from homeassistant.util import dt as dt_util
 import pytest
@@ -419,3 +419,105 @@ async def test_hourly_minimum_runs_when_off_if_checked(
 
     await _move_to(hass, freezer, hour + timedelta(hours=1))
     assert calls[-1].data == {"entity_id": SOURCE, "fan_mode": "Low"}
+
+
+async def test_reload_right_after_start(hass: HomeAssistant, setup_entry) -> None:
+    """A reload before the delayed save still keeps the running timer."""
+    async_mock_service(hass, "climate", "set_fan_mode")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    assert await hass.config_entries.async_reload(setup_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH).state == "on"
+
+
+async def test_failed_restart_keeps_timer(hass: HomeAssistant, setup_entry) -> None:
+    """If restarting fails, the running timer and its return mode are kept."""
+    async_mock_service(hass, "climate", "set_fan_mode")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    set_source(hass, fan_mode="Low")
+    await hass.async_block_till_done()
+    ends_at = hass.states.get(SENSOR).state
+
+    async def _fail(call: ServiceCall) -> None:
+        raise HomeAssistantError("thermostat did not respond")
+
+    hass.services.async_register("climate", "set_fan_mode", _fail)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "southern_thermostat",
+            "start_fan_timer",
+            {"entity_id": CLIMATE, "fan_mode": "Auto low", "duration": {"hours": 2}},
+            blocking=True,
+        )
+    assert hass.states.get(SWITCH).state == "on"
+    assert hass.states.get(SENSOR).state == ends_at
+    climate = hass.states.get(CLIMATE)
+    assert climate.attributes["fan_timer_restore_fan_mode"] == "Auto low"
+
+
+async def test_failed_first_start_clears(hass: HomeAssistant, setup_entry) -> None:
+    """If the first start fails, no timer is left running."""
+
+    async def _fail(call: ServiceCall) -> None:
+        raise HomeAssistantError("thermostat did not respond")
+
+    hass.services.async_register("climate", "set_fan_mode", _fail)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+        )
+    assert hass.states.get(SWITCH).state == "off"
+
+
+async def test_restore_report_does_not_cancel_new_timer(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """A late report of the previous restore does not stop a newer timer."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    set_source(hass, fan_mode="Low")
+    await hass.async_block_till_done()
+
+    # The timer ends and restores Auto low, but the thermostat has not
+    # reported it yet when a new timer starts.
+    freezer.tick(timedelta(minutes=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert calls[-1].data["fan_mode"] == "Auto low"
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    assert calls[-1].data["fan_mode"] == "Low"
+
+    set_source(hass, fan_mode="Auto low")
+    await hass.async_block_till_done()
+    set_source(hass, fan_mode="Low")
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH).state == "on"
+    climate = hass.states.get(CLIMATE)
+    assert climate.attributes["fan_timer_restore_fan_mode"] == "Auto low"
+
+
+async def test_horizontal_swing_mirrored(hass: HomeAssistant, setup_entry) -> None:
+    """Horizontal swing is mirrored and passed on when the source supports it."""
+    set_source(
+        hass,
+        supported_features=1 | 8 | 128 | 256 | 512,
+        swing_horizontal_modes=["off", "on"],
+        swing_horizontal_mode="off",
+    )
+    await hass.async_block_till_done()
+    state = hass.states.get(CLIMATE)
+    assert state.attributes["swing_horizontal_modes"] == ["off", "on"]
+    assert state.attributes["swing_horizontal_mode"] == "off"
+
+    entity = hass.data["climate"].get_entity(CLIMATE)
+    calls = async_mock_service(hass, "climate", "set_swing_horizontal_mode")
+    await entity.async_set_swing_horizontal_mode("on")
+    assert calls[-1].data == {"entity_id": SOURCE, "swing_horizontal_mode": "on"}

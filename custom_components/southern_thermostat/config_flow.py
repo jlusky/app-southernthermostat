@@ -12,7 +12,11 @@ from homeassistant.components.climate import (
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import ATTR_SUPPORTED_FEATURES, CONF_NAME
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er, selector
+from homeassistant.helpers import (
+    config_validation as cv,
+    entity_registry as er,
+    selector,
+)
 import voluptuous as vol
 
 from .const import (
@@ -24,7 +28,9 @@ from .const import (
     CONF_SOURCE,
     DEFAULT_DURATION_MINUTES,
     DOMAIN,
+    MAX_DURATION_MINUTES,
     MAX_MIN_RUNTIME_MINUTES,
+    MIN_DURATION_MINUTES,
 )
 from .fan_timer import guess_run_fan_mode
 
@@ -111,7 +117,15 @@ class SouthernThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
         assert self._source_entity_id is not None
         fan_modes = _fan_modes(self.hass, self._source_entity_id)
 
+        errors: dict[str, str] = {}
         if user_input is not None:
+            minutes = (
+                cv.time_period_dict(user_input[CONF_DEFAULT_DURATION]).total_seconds()
+                / 60
+            )
+            if not MIN_DURATION_MINUTES <= minutes <= MAX_DURATION_MINUTES:
+                errors[CONF_DEFAULT_DURATION] = "invalid_duration"
+        if user_input is not None and not errors:
             registry_entry = er.async_get(self.hass).async_get(self._source_entity_id)
             return self.async_create_entry(
                 title=self._name or self._source_entity_id,
@@ -147,8 +161,15 @@ class SouthernThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(
             step_id="fan",
-            data_schema=vol.Schema(schema),
-            description_placeholders={"entity_id": self._source_entity_id},
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(schema), user_input
+            ),
+            errors=errors,
+            description_placeholders={
+                "entity_id": self._source_entity_id,
+                "min": str(MIN_DURATION_MINUTES),
+                "max": str(MAX_DURATION_MINUTES),
+            },
         )
 
     @staticmethod
