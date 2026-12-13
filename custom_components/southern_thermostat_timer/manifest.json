@@ -4,10 +4,10 @@
   "codeowners": ["@jlusky"],
   "config_flow": true,
   "dependencies": ["climate"],
-  "documentation": "https://github.com/jlusky/app-southernthermostat",
+  "documentation": "https://github.com/jlusky/app-southernthermostattimer",
   "integration_type": "helper",
   "iot_class": "calculated",
-  "issue_tracker": "https://github.com/jlusky/app-southernthermostat/issues",
+  "issue_tracker": "https://github.com/jlusky/app-southernthermostattimer/issues",
   "requirements": [],
   "version": "0.1.0"
 }

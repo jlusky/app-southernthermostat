@@ -50,7 +50,7 @@ If a fan timer you started is running at the top of the hour, it is left alone. 
 ### With HACS
 
 1. In HACS, open the menu in the top right and choose **Custom repositories**.
-2. Add `https://github.com/jlusky/app-southernthermostat` with the type **Integration**.
+2. Add `https://github.com/jlusky/app-southernthermostattimer` with the type **Integration**.
 3. Find **Southern Thermostat Timer** in HACS and download it.
 4. Restart Home Assistant.
 
