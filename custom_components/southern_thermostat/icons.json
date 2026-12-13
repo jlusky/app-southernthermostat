@@ -1,0 +1,30 @@
+{
+  "entity": {
+    "switch": {
+      "fan_timer": {
+        "default": "mdi:fan-clock",
+        "state": {
+          "off": "mdi:fan-off"
+        }
+      }
+    },
+    "number": {
+      "fan_timer_duration": {
+        "default": "mdi:timer-cog-outline"
+      }
+    },
+    "sensor": {
+      "fan_timer_ends": {
+        "default": "mdi:timer-sand"
+      }
+    }
+  },
+  "services": {
+    "start_fan_timer": {
+      "service": "mdi:fan-clock"
+    },
+    "cancel_fan_timer": {
+      "service": "mdi:fan-remove"
+    }
+  }
+}

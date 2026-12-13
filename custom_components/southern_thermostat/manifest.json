@@ -1,0 +1,13 @@
+{
+  "domain": "southern_thermostat",
+  "name": "Southern Thermostat",
+  "codeowners": ["@jlusky"],
+  "config_flow": true,
+  "dependencies": ["climate"],
+  "documentation": "https://github.com/jlusky/app-southernthermostat",
+  "integration_type": "helper",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/jlusky/app-southernthermostat/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

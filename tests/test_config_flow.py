@@ -1,0 +1,69 @@
+"""Tests for the Southern Thermostat config flow."""
+
+from __future__ import annotations
+
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+
+from custom_components.southern_thermostat.const import DOMAIN
+
+from .conftest import SOURCE, set_source
+
+
+async def test_user_flow(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry
+) -> None:
+    """A thermostat with fan modes can be wrapped."""
+    source_entry = entity_registry.async_get_or_create(
+        "climate", "test", "upstairs", suggested_object_id="upstairs"
+    )
+    assert source_entry.entity_id == SOURCE
+    set_source(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"source": SOURCE}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "fan"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "run_fan_mode": "Low",
+            "hide_source": True,
+            "default_duration": {"minutes": 45},
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Upstairs"
+    assert result["data"] == {"source": source_entry.id}
+    await hass.async_block_till_done()
+
+    assert (
+        entity_registry.async_get(SOURCE).hidden_by is er.RegistryEntryHider.INTEGRATION
+    )
+    assert hass.states.get("number.upstairs_fan_timer_duration").state == "45.0"
+
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entity_registry.async_get(SOURCE).hidden_by is None
+
+
+async def test_no_fan_modes(hass: HomeAssistant) -> None:
+    """A thermostat without fan modes is refused."""
+    hass.states.async_set(
+        SOURCE, "heat", {"hvac_modes": ["heat"], "supported_features": 1}
+    )
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"source": SOURCE}
+    )
+    assert result["errors"] == {"source": "no_fan_modes"}
