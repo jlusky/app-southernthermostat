@@ -19,6 +19,7 @@ from .const import (
     CONF_HIDE_SOURCE,
     CONF_MIN_RUNTIME,
     CONF_RUN_FAN_MODE,
+    CONF_RUN_WHEN_OFF,
     CONF_SOURCE,
     DOMAIN,
     STORAGE_VERSION,
@@ -66,6 +67,7 @@ async def async_setup_entry(
         entry.options.get(CONF_RUN_FAN_MODE),
         _duration_from_options(entry),
         entry.options.get(CONF_MIN_RUNTIME, 0),
+        run_when_off=entry.options.get(CONF_RUN_WHEN_OFF, False),
     )
     await timer.async_setup()
     entry.runtime_data = timer

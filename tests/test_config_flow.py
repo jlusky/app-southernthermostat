@@ -12,6 +12,11 @@ from custom_components.southern_thermostat.const import DOMAIN
 from .conftest import SOURCE, set_source
 
 
+def entry_options(hass: HomeAssistant) -> dict:
+    """Return the options of the only Southern Thermostat entry."""
+    return dict(hass.config_entries.async_entries(DOMAIN)[0].options)
+
+
 async def test_user_flow(
     hass: HomeAssistant, entity_registry: er.EntityRegistry
 ) -> None:
@@ -36,7 +41,9 @@ async def test_user_flow(
         {
             "run_fan_mode": "Low",
             "hide_source": True,
+            "run_when_off": False,
             "default_duration": {"minutes": 45},
+            "min_runtime": 10,
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -48,6 +55,8 @@ async def test_user_flow(
         entity_registry.async_get(SOURCE).hidden_by is er.RegistryEntryHider.INTEGRATION
     )
     assert hass.states.get("number.upstairs_fan_timer_duration").state == "45.0"
+    assert hass.states.get("number.upstairs_minimum_runtime_per_hour").state == "10.0"
+    assert entry_options(hass)["run_when_off"] is False
 
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert await hass.config_entries.async_remove(entry.entry_id)

@@ -20,6 +20,7 @@ from .const import (
     CONF_HIDE_SOURCE,
     CONF_MIN_RUNTIME,
     CONF_RUN_FAN_MODE,
+    CONF_RUN_WHEN_OFF,
     CONF_SOURCE,
     DEFAULT_DURATION_MINUTES,
     DOMAIN,
@@ -40,7 +41,10 @@ def _fan_modes(hass: HomeAssistant, entity_id: str) -> list[str]:
 
 
 def _fan_mode_schema(
-    fan_modes: list[str], run_fan_mode: str | None, hide_source: bool
+    fan_modes: list[str],
+    run_fan_mode: str | None,
+    hide_source: bool,
+    run_when_off: bool,
 ) -> dict[vol.Marker, Any]:
     return {
         vol.Required(CONF_RUN_FAN_MODE, default=run_fan_mode): selector.SelectSelector(
@@ -49,6 +53,9 @@ def _fan_mode_schema(
             )
         ),
         vol.Required(CONF_HIDE_SOURCE, default=hide_source): selector.BooleanSelector(),
+        vol.Required(
+            CONF_RUN_WHEN_OFF, default=run_when_off
+        ): selector.BooleanSelector(),
     }
 
 
@@ -117,12 +124,13 @@ class SouthernThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
                 options={
                     CONF_RUN_FAN_MODE: user_input[CONF_RUN_FAN_MODE],
                     CONF_HIDE_SOURCE: user_input[CONF_HIDE_SOURCE],
+                    CONF_RUN_WHEN_OFF: user_input[CONF_RUN_WHEN_OFF],
                     CONF_DEFAULT_DURATION: user_input[CONF_DEFAULT_DURATION],
                     CONF_MIN_RUNTIME: user_input.get(CONF_MIN_RUNTIME, 0),
                 },
             )
 
-        schema = _fan_mode_schema(fan_modes, guess_run_fan_mode(fan_modes), True)
+        schema = _fan_mode_schema(fan_modes, guess_run_fan_mode(fan_modes), True, False)
         schema[
             vol.Required(
                 CONF_DEFAULT_DURATION, default={"minutes": DEFAULT_DURATION_MINUTES}
@@ -151,7 +159,7 @@ class SouthernThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class SouthernThermostatOptionsFlow(OptionsFlow):
-    """Change the fan mode used by the timer, and source visibility."""
+    """Change the timer's fan mode, source visibility and run-when-off."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -179,6 +187,7 @@ class SouthernThermostatOptionsFlow(OptionsFlow):
                     fan_modes,
                     run_fan_mode,
                     self.config_entry.options.get(CONF_HIDE_SOURCE, True),
+                    self.config_entry.options.get(CONF_RUN_WHEN_OFF, False),
                 )
             ),
         )

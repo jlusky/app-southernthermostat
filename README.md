@@ -41,6 +41,8 @@ What counts as running:
 
 A make-up run at the start of an hour counts toward the hour that fell short, not the hour it runs in. So with a 10 minute minimum and a quiet system, the fan runs for the first 10 minutes of every hour. Heating or cooling during a make-up run still counts toward the new hour.
 
+While the thermostat's mode is Off, the minimum is skipped unless you check **Run the minimum while the thermostat is off** (during setup, or with **Configure** on the helper). Fan timers you start yourself run either way.
+
 If a fan timer you started is running at the top of the hour, it is left alone. Runtime carries across Home Assistant restarts within the same hour.
 
 ## Install

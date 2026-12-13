@@ -11,6 +11,7 @@ CONF_RUN_FAN_MODE: Final = "run_fan_mode"
 CONF_DEFAULT_DURATION: Final = "default_duration"
 CONF_HIDE_SOURCE: Final = "hide_source"
 CONF_MIN_RUNTIME: Final = "min_runtime"
+CONF_RUN_WHEN_OFF: Final = "run_when_off"
 
 ATTR_DURATION: Final = "duration"
 ATTR_FAN_MODE: Final = "fan_mode"

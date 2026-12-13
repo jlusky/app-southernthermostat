@@ -20,13 +20,15 @@
           "run_fan_mode": "Fan mode while the timer runs",
           "hide_source": "Hide the original thermostat",
           "default_duration": "Default timer duration",
-          "min_runtime": "Minimum runtime per hour"
+          "min_runtime": "Minimum runtime per hour",
+          "run_when_off": "Run the minimum while the thermostat is off"
         },
         "data_description": {
           "run_fan_mode": "The fan mode that keeps the fan running. When the timer ends, the fan goes back to the mode it was in before, such as Auto.",
           "hide_source": "Hide the original thermostat entity so that only the new one shows on dashboards. It still works, and is unhidden when you delete this thermostat.",
           "default_duration": "How long the fan runs when the timer starts without a duration. You can change it later with the Fan timer duration entity.",
-          "min_runtime": "At the start of each hour, if the heating, cooling or fan ran for less than this many minutes in the past hour, the fan runs for this many minutes. 0 turns this off. You can change it later with the Minimum runtime per hour entity."
+          "min_runtime": "At the start of each hour, if the heating, cooling or fan ran for less than this many minutes in the past hour, the fan runs for this many minutes. 0 turns this off. You can change it later with the Minimum runtime per hour entity.",
+          "run_when_off": "Also run the fan for the minimum runtime per hour when the thermostat's mode is Off. Leave unchecked to skip the minimum while it is off."
         }
       }
     },
@@ -43,11 +45,13 @@
         "title": "Fan timer",
         "data": {
           "run_fan_mode": "Fan mode while the timer runs",
-          "hide_source": "Hide the original thermostat"
+          "hide_source": "Hide the original thermostat",
+          "run_when_off": "Run the minimum while the thermostat is off"
         },
         "data_description": {
           "run_fan_mode": "The fan mode that keeps the fan running. When the timer ends, the fan goes back to the mode it was in before, such as Auto.",
-          "hide_source": "Hide the original thermostat entity so that only the new one shows on dashboards."
+          "hide_source": "Hide the original thermostat entity so that only the new one shows on dashboards.",
+          "run_when_off": "Also run the fan for the minimum runtime per hour when the thermostat's mode is Off. Leave unchecked to skip the minimum while it is off."
         }
       }
     },

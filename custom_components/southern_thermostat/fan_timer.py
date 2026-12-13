@@ -14,6 +14,7 @@ from homeassistant.components.climate import (
     DOMAIN as CLIMATE_DOMAIN,
     SERVICE_SET_FAN_MODE,
     HVACAction,
+    HVACMode,
 )
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import (
@@ -79,6 +80,8 @@ class FanTimer:
         run_fan_mode: str | None,
         default_duration: timedelta,
         min_runtime_minutes: float = 0,
+        *,
+        run_when_off: bool = False,
     ) -> None:
         """Initialize the timer."""
         self.hass = hass
@@ -98,6 +101,7 @@ class FanTimer:
         # Hourly minimum runtime: seconds the HVAC or fan ran this hour, up
         # to _runtime_checked_at, and whether it is running now.
         self.min_runtime_minutes = min_runtime_minutes
+        self.run_when_off = run_when_off
         self._runtime_seconds = 0.0
         self._runtime_checked_at = dt_util.utcnow()
         self._running = False
@@ -455,6 +459,9 @@ class FanTimer:
             return
         if self.active and not self.minimum_run:
             # A timer someone started is running; leave it alone.
+            return
+        state = self.source_state
+        if not self.run_when_off and state is not None and state.state == HVACMode.OFF:
             return
         _LOGGER.debug(
             "%s ran %s last hour, less than the minimum %s; running the fan",

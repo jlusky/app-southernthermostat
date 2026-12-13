@@ -389,3 +389,37 @@ async def test_hourly_minimum_leaves_user_timer_alone(
     await _move_to(hass, freezer, hour)
     assert len(calls) == 1
     assert hass.states.get(SWITCH).state == "on"
+
+
+async def test_hourly_minimum_skipped_when_off(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """By default the minimum does not run while the thermostat is off."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    hour = _top_of_next_hour()
+    await _move_to(hass, freezer, hour + timedelta(minutes=1))
+    await _set_min_runtime(hass, 10)
+    set_source(hass, "off", hvac_action="off")
+    await hass.async_block_till_done()
+
+    await _move_to(hass, freezer, hour + timedelta(hours=1))
+    assert calls == []
+
+
+async def test_hourly_minimum_runs_when_off_if_checked(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """With run_when_off checked, the minimum runs while the thermostat is off."""
+    hass.config_entries.async_update_entry(
+        setup_entry, options={**setup_entry.options, "run_when_off": True}
+    )
+    await hass.async_block_till_done()
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    hour = _top_of_next_hour()
+    await _move_to(hass, freezer, hour + timedelta(minutes=1))
+    await _set_min_runtime(hass, 10)
+    set_source(hass, "off", hvac_action="off")
+    await hass.async_block_till_done()
+
+    await _move_to(hass, freezer, hour + timedelta(hours=1))
+    assert calls[-1].data == {"entity_id": SOURCE, "fan_mode": "Low"}
