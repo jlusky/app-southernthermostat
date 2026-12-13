@@ -102,6 +102,11 @@ class SouthernThermostat(SouthernThermostatEntity, ClimateEntity):
 
     _attr_has_entity_name = False
     _attr_translation_key = "thermostat"
+    # Home Assistant reads these while adding the entity, before
+    # async_added_to_hass copies the real values from the source.
+    _attr_hvac_mode = None
+    _attr_hvac_modes: list[HVACMode] = []
+    _attr_supported_features = ClimateEntityFeature(0)
 
     def __init__(
         self, hass: HomeAssistant, entry: SouthernThermostatConfigEntry

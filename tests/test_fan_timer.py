@@ -49,22 +49,18 @@ async def test_entities_mirror_source(hass: HomeAssistant, setup_entry) -> None:
 
 async def test_actions_forwarded(hass: HomeAssistant, setup_entry) -> None:
     """Thermostat actions are passed on to the source."""
+    # Mocking the climate actions would also catch calls to our own entity,
+    # so call the entity's methods directly.
+    entity = hass.data["climate"].get_entity(CLIMATE)
     temp_calls = async_mock_service(hass, "climate", "set_temperature")
     mode_calls = async_mock_service(hass, "climate", "set_hvac_mode")
-    await hass.services.async_call(
-        "climate",
-        "set_temperature",
-        {"entity_id": CLIMATE, "temperature": 66},
-        blocking=True,
-    )
-    await hass.services.async_call(
-        "climate",
-        "set_hvac_mode",
-        {"entity_id": CLIMATE, "hvac_mode": "cool"},
-        blocking=True,
-    )
+    fan_calls = async_mock_service(hass, "climate", "set_fan_mode")
+    await entity.async_set_temperature(temperature=66)
+    await entity.async_set_hvac_mode("cool")
+    await entity.async_set_fan_mode("Low")
     assert temp_calls[-1].data == {"entity_id": SOURCE, "temperature": 66}
     assert mode_calls[-1].data == {"entity_id": SOURCE, "hvac_mode": "cool"}
+    assert fan_calls[-1].data == {"entity_id": SOURCE, "fan_mode": "Low"}
 
 
 async def test_timer_runs_and_restores(
