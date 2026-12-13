@@ -495,9 +495,13 @@ async def test_restore_report_does_not_cancel_new_timer(
     )
     assert calls[-1].data["fan_mode"] == "Low"
 
-    set_source(hass, fan_mode="Auto low")
+    # An unrelated update while the fan still reports Low comes first.
+    set_source(hass, fan_mode="Low", current_temperature=71)
     await hass.async_block_till_done()
-    set_source(hass, fan_mode="Low")
+    set_source(hass, fan_mode="Auto low", current_temperature=71)
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH).state == "on"
+    set_source(hass, fan_mode="Low", current_temperature=71)
     await hass.async_block_till_done()
     assert hass.states.get(SWITCH).state == "on"
     climate = hass.states.get(CLIMATE)
@@ -521,3 +525,28 @@ async def test_horizontal_swing_mirrored(hass: HomeAssistant, setup_entry) -> No
     calls = async_mock_service(hass, "climate", "set_swing_horizontal_mode")
     await entity.async_set_swing_horizontal_mode("on")
     assert calls[-1].data == {"entity_id": SOURCE, "swing_horizontal_mode": "on"}
+
+
+async def test_unreported_restore_is_forgotten(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """A restore never reported stops shielding fan mode changes after a while."""
+    async_mock_service(hass, "climate", "set_fan_mode")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    set_source(hass, fan_mode="Low")
+    await hass.async_block_till_done()
+    # Stop sends Auto low, but the thermostat never reports it.
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": SWITCH}, blocking=True
+    )
+
+    freezer.tick(timedelta(minutes=5))
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    # Someone sets Auto low at the thermostat: that cancels the timer.
+    set_source(hass, fan_mode="Auto low")
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH).state == "off"

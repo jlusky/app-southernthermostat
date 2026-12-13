@@ -43,6 +43,9 @@ from .const import (
     STORAGE_VERSION,
 )
 
+# How long to wait for the thermostat to report a restore we sent.
+RESTORE_REPORT_WINDOW = timedelta(minutes=2)
+
 # hvac_action values that mean the system is not moving air.
 _NOT_RUNNING_ACTIONS = {HVACAction.IDLE, HVACAction.OFF}
 
@@ -114,6 +117,22 @@ class FanTimer:
         # The fan mode of a restore we sent and the thermostat has not yet
         # reported. Its report must not count as someone else's change.
         self._restore_sent: str | None = None
+        self._restore_sent_at: datetime | None = None
+
+    @property
+    def _unreported_restore(self) -> str | None:
+        """Return a restore we sent that the thermostat has not reported yet.
+
+        After RESTORE_REPORT_WINDOW it is forgotten, in case the thermostat
+        never reports it (for example because a newer mode replaced it).
+        """
+        if (
+            self._restore_sent is not None
+            and self._restore_sent_at is not None
+            and dt_util.utcnow() - self._restore_sent_at > RESTORE_REPORT_WINDOW
+        ):
+            self._restore_sent = None
+        return self._restore_sent
 
     @property
     def active(self) -> bool:
@@ -266,7 +285,7 @@ class FanTimer:
             # extending a running timer still goes back to the original mode.
             # A restore we sent but the thermostat has not reported yet is
             # its real fan mode.
-            self.restore_fan_mode = self._restore_sent or state.attributes.get(
+            self.restore_fan_mode = self._unreported_restore or state.attributes.get(
                 ATTR_FAN_MODE
             )
             if self.restore_fan_mode is None:
@@ -287,7 +306,7 @@ class FanTimer:
         # the run mode even if the thermostat seems to be in it already.
         if (
             state.attributes.get(ATTR_FAN_MODE) != run_mode
-            or self._restore_sent is not None
+            or self._unreported_restore is not None
         ):
             try:
                 await self._async_set_source_fan_mode(run_mode)
@@ -383,6 +402,7 @@ class FanTimer:
         # Send it even if the thermostat seems to be in this mode already:
         # its report can lag behind a fan mode we just set.
         self._restore_sent = fan_mode
+        self._restore_sent_at = dt_util.utcnow()
         try:
             await self._async_set_source_fan_mode(fan_mode)
         except HomeAssistantError as err:
@@ -425,18 +445,22 @@ class FanTimer:
             return
 
         new_mode = new_state.attributes.get(ATTR_FAN_MODE)
-        if self._restore_sent is not None and new_mode in (
-            self._restore_sent,
-            self.active_fan_mode,
-        ):
-            # The thermostat caught up with the restore we sent (or with a
-            # newer timer start): not a change made by someone else.
-            self._restore_sent = None
-            return
+        old_mode = old_state.attributes.get(ATTR_FAN_MODE) if old_state else None
+        if (restore_sent := self._unreported_restore) is not None:
+            if new_mode == restore_sent:
+                # The thermostat reported the restore we sent: not a change
+                # made by someone else.
+                self._restore_sent = None
+                return
+            if new_mode != old_mode and new_mode == self.active_fan_mode:
+                # It moved on to a newer timer's run mode, so the restore
+                # will not be reported any more. An update that leaves the
+                # fan mode as it was proves nothing, so it keeps waiting.
+                self._restore_sent = None
+                return
 
         if not self.active or old_state is None:
             return
-        old_mode = old_state.attributes.get(ATTR_FAN_MODE)
         if (
             new_mode is not None
             and old_mode is not None
