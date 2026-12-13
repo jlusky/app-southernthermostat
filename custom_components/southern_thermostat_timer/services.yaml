@@ -1,7 +1,7 @@
 start_fan_timer:
   target:
     entity:
-      integration: southern_thermostat
+      integration: southern_thermostat_timer
       domain: climate
   fields:
     duration:
@@ -18,7 +18,7 @@ start_fan_timer:
 cancel_fan_timer:
   target:
     entity:
-      integration: southern_thermostat
+      integration: southern_thermostat_timer
       domain: climate
   fields:
     restore:

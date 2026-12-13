@@ -1,4 +1,4 @@
-"""Tests for the Southern Thermostat fan timer."""
+"""Tests for the Southern Thermostat Timer fan timer."""
 
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ async def test_timer_runs_and_restores(
     calls = async_mock_service(hass, "climate", "set_fan_mode")
 
     await hass.services.async_call(
-        "southern_thermostat",
+        "southern_thermostat_timer",
         "start_fan_timer",
         {"entity_id": CLIMATE, "duration": {"minutes": 10}},
         blocking=True,
@@ -112,7 +112,7 @@ async def test_restart_keeps_original_mode(
 
     freezer.tick(timedelta(minutes=20))
     await hass.services.async_call(
-        "southern_thermostat",
+        "southern_thermostat_timer",
         "start_fan_timer",
         {"entity_id": CLIMATE, "duration": {"minutes": 30}},
         blocking=True,
@@ -155,7 +155,7 @@ async def test_cancel_without_restore(hass: HomeAssistant, setup_entry) -> None:
     await hass.async_block_till_done()
 
     await hass.services.async_call(
-        "southern_thermostat",
+        "southern_thermostat_timer",
         "cancel_fan_timer",
         {"entity_id": CLIMATE, "restore": False},
         blocking=True,
@@ -211,7 +211,7 @@ async def test_invalid_fan_mode(hass: HomeAssistant, setup_entry) -> None:
     """An unknown fan mode is refused."""
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(
-            "southern_thermostat",
+            "southern_thermostat_timer",
             "start_fan_timer",
             {"entity_id": CLIMATE, "fan_mode": "Turbo"},
             blocking=True,
@@ -377,7 +377,7 @@ async def test_hourly_minimum_leaves_user_timer_alone(
     await _move_to(hass, freezer, hour - timedelta(minutes=2))
     await _set_min_runtime(hass, 10)
     await hass.services.async_call(
-        "southern_thermostat",
+        "southern_thermostat_timer",
         "start_fan_timer",
         {"entity_id": CLIMATE, "duration": {"minutes": 45}},
         blocking=True,
@@ -448,7 +448,7 @@ async def test_failed_restart_keeps_timer(hass: HomeAssistant, setup_entry) -> N
     hass.services.async_register("climate", "set_fan_mode", _fail)
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(
-            "southern_thermostat",
+            "southern_thermostat_timer",
             "start_fan_timer",
             {"entity_id": CLIMATE, "fan_mode": "Auto low", "duration": {"hours": 2}},
             blocking=True,

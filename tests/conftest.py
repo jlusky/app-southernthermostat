@@ -1,4 +1,4 @@
-"""Fixtures for Southern Thermostat tests."""
+"""Fixtures for Southern Thermostat Timer tests."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from homeassistant.setup import async_setup_component
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.southern_thermostat.const import (
+from custom_components.southern_thermostat_timer.const import (
     CONF_DEFAULT_DURATION,
     CONF_HIDE_SOURCE,
     CONF_RUN_FAN_MODE,

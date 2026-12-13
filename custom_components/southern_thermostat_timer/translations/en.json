@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Add a Southern Thermostat",
-        "description": "Pick an existing thermostat. Southern Thermostat adds a thermostat that controls it and can run its fan on a timer.",
+        "title": "Add a Southern Thermostat Timer",
+        "description": "Pick an existing thermostat. Southern Thermostat Timer adds a thermostat that controls it and can run its fan on a timer.",
         "data": {
           "source": "Thermostat",
           "name": "Name"
@@ -37,7 +37,7 @@
       "invalid_duration": "The default timer duration must be between {min} and {max} minutes."
     },
     "abort": {
-      "already_configured": "This thermostat already has a Southern Thermostat."
+      "already_configured": "This thermostat already has a Southern Thermostat Timer."
     }
   },
   "options": {
@@ -109,7 +109,7 @@
       "message": "{entity_id} is unavailable, so the fan timer cannot start."
     },
     "source_missing": {
-      "message": "The thermostat {source} no longer exists. Delete this Southern Thermostat, or add the thermostat back."
+      "message": "The thermostat {source} no longer exists. Delete this Southern Thermostat Timer, or add the thermostat back."
     }
   },
   "services": {

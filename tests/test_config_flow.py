@@ -1,4 +1,4 @@
-"""Tests for the Southern Thermostat config flow."""
+"""Tests for the Southern Thermostat Timer config flow."""
 
 from __future__ import annotations
 
@@ -7,13 +7,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.southern_thermostat.const import DOMAIN
+from custom_components.southern_thermostat_timer.const import DOMAIN
 
 from .conftest import SOURCE, set_source
 
 
 def entry_options(hass: HomeAssistant) -> dict:
-    """Return the options of the only Southern Thermostat entry."""
+    """Return the options of the only Southern Thermostat Timer entry."""
     return dict(hass.config_entries.async_entries(DOMAIN)[0].options)
 
 

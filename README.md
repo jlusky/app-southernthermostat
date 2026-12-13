@@ -1,8 +1,8 @@
-# Southern Thermostat
+# Southern Thermostat Timer
 
 A Home Assistant integration that adds a fan timer to any thermostat.
 
-Pick a thermostat you already have in Home Assistant, and Southern Thermostat adds a new thermostat that controls it, plus a fan timer. Start the timer and the fan runs for as long as you choose. When the timer ends, the fan goes back to the mode it was in before, such as Auto.
+Pick a thermostat you already have in Home Assistant, and Southern Thermostat Timer adds a new thermostat that controls it, plus a fan timer. Start the timer and the fan runs for as long as you choose. When the timer ends, the fan goes back to the mode it was in before, such as Auto.
 
 You no longer need a timer helper and automations for each thermostat.
 
@@ -51,26 +51,26 @@ If a fan timer you started is running at the top of the hour, it is left alone. 
 
 1. In HACS, open the menu in the top right and choose **Custom repositories**.
 2. Add `https://github.com/jlusky/app-southernthermostat` with the type **Integration**.
-3. Find **Southern Thermostat** in HACS and download it.
+3. Find **Southern Thermostat Timer** in HACS and download it.
 4. Restart Home Assistant.
 
 ### Manually
 
-Copy `custom_components/southern_thermostat` into the `custom_components` folder of your Home Assistant configuration, then restart Home Assistant.
+Copy `custom_components/southern_thermostat_timer` into the `custom_components` folder of your Home Assistant configuration, then restart Home Assistant.
 
 ## Set up
 
-1. Go to **Settings > Devices & services > Helpers**, select **Create helper**, and choose **Southern Thermostat**.
+1. Go to **Settings > Devices & services > Helpers**, select **Create helper**, and choose **Southern Thermostat Timer**.
 2. Pick the thermostat to add a fan timer to. Its fan must support fan modes.
 3. Choose the fan mode that runs the fan, the default timer duration, and optionally a minimum runtime per hour.
 
-By default, the original thermostat entity is hidden so that only the new one shows on dashboards. It keeps working, and it is unhidden if you delete the Southern Thermostat. To change this, or the fan mode the timer uses, select **Configure** on the Southern Thermostat helper.
+By default, the original thermostat entity is hidden so that only the new one shows on dashboards. It keeps working, and it is unhidden if you delete the Southern Thermostat Timer. To change this, or the fan mode the timer uses, select **Configure** on the Southern Thermostat Timer helper.
 
 Repeat for each thermostat.
 
 ## Actions
 
-### `southern_thermostat.start_fan_timer`
+### `southern_thermostat_timer.start_fan_timer`
 
 | Field | Required | Description |
 | --- | --- | --- |
@@ -78,14 +78,14 @@ Repeat for each thermostat.
 | `fan_mode` | No | Fan mode to run in. Defaults to the one chosen during setup. |
 
 ```yaml
-action: southern_thermostat.start_fan_timer
+action: southern_thermostat_timer.start_fan_timer
 target:
   entity_id: climate.upstairs_thermostat
 data:
   duration: "00:45:00"
 ```
 
-### `southern_thermostat.cancel_fan_timer`
+### `southern_thermostat_timer.cancel_fan_timer`
 
 | Field | Required | Description |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ cards:
     icon: mdi:fan-clock
     tap_action:
       action: perform-action
-      perform_action: southern_thermostat.start_fan_timer
+      perform_action: southern_thermostat_timer.start_fan_timer
       target:
         entity_id: climate.upstairs_thermostat
       data:
@@ -120,7 +120,7 @@ cards:
     icon: mdi:fan-clock
     tap_action:
       action: perform-action
-      perform_action: southern_thermostat.start_fan_timer
+      perform_action: southern_thermostat_timer.start_fan_timer
       target:
         entity_id: climate.upstairs_thermostat
       data:
@@ -130,7 +130,7 @@ cards:
     icon: mdi:fan-off
     tap_action:
       action: perform-action
-      perform_action: southern_thermostat.cancel_fan_timer
+      perform_action: southern_thermostat_timer.cancel_fan_timer
       target:
         entity_id: climate.upstairs_thermostat
 ```

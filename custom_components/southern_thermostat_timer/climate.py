@@ -54,7 +54,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 import voluptuous as vol
 
-from . import SouthernThermostatConfigEntry
+from . import SouthernThermostatTimerConfigEntry
 from .const import (
     ATTR_DURATION,
     ATTR_FAN_TIMER_ACTIVE,
@@ -64,18 +64,18 @@ from .const import (
     SERVICE_CANCEL_FAN_TIMER,
     SERVICE_START_FAN_TIMER,
 )
-from .entity import SouthernThermostatEntity
+from .entity import SouthernThermostatTimerEntity
 
 PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: SouthernThermostatConfigEntry,
+    entry: SouthernThermostatTimerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the thermostat entity."""
-    async_add_entities([SouthernThermostat(hass, entry)])
+    async_add_entities([SouthernThermostatTimerClimate(hass, entry)])
 
     platform = entity_platform.async_get_current_platform()
     platform.async_register_entity_service(
@@ -100,7 +100,7 @@ def _enum_or_none[EnumT](enum: type[EnumT], value: Any) -> EnumT | None:
         return None
 
 
-class SouthernThermostat(SouthernThermostatEntity, ClimateEntity):
+class SouthernThermostatTimerClimate(SouthernThermostatTimerEntity, ClimateEntity):
     """A thermostat that mirrors another one and adds a fan run timer."""
 
     _attr_has_entity_name = False
@@ -112,7 +112,7 @@ class SouthernThermostat(SouthernThermostatEntity, ClimateEntity):
     _attr_supported_features = ClimateEntityFeature(0)
 
     def __init__(
-        self, hass: HomeAssistant, entry: SouthernThermostatConfigEntry
+        self, hass: HomeAssistant, entry: SouthernThermostatTimerConfigEntry
     ) -> None:
         """Initialize the thermostat."""
         super().__init__(hass, entry, entry.runtime_data, "climate")

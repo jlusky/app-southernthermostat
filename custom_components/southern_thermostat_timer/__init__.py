@@ -1,4 +1,4 @@
-"""Southern Thermostat: a thermostat wrapper with a built-in fan run timer."""
+"""Southern Thermostat Timer: a thermostat wrapper with a built-in fan run timer."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ PLATFORMS: list[Platform] = [
     Platform.SWITCH,
 ]
 
-type SouthernThermostatConfigEntry = ConfigEntry[FanTimer]
+type SouthernThermostatTimerConfigEntry = ConfigEntry[FanTimer]
 
 
 def _duration_from_options(entry: ConfigEntry) -> timedelta:
@@ -45,9 +45,9 @@ def _duration_from_options(entry: ConfigEntry) -> timedelta:
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: SouthernThermostatConfigEntry
+    hass: HomeAssistant, entry: SouthernThermostatTimerConfigEntry
 ) -> bool:
-    """Set up a Southern Thermostat from a config entry."""
+    """Set up a Southern Thermostat Timer from a config entry."""
     registry = er.async_get(hass)
     try:
         source_entity_id = er.async_validate_entity_id(
@@ -97,20 +97,20 @@ async def async_setup_entry(
 
 
 async def _async_update_listener(
-    hass: HomeAssistant, entry: SouthernThermostatConfigEntry
+    hass: HomeAssistant, entry: SouthernThermostatTimerConfigEntry
 ) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(
-    hass: HomeAssistant, entry: SouthernThermostatConfigEntry
+    hass: HomeAssistant, entry: SouthernThermostatTimerConfigEntry
 ) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_entry(
-    hass: HomeAssistant, entry: SouthernThermostatConfigEntry
+    hass: HomeAssistant, entry: SouthernThermostatTimerConfigEntry
 ) -> None:
     """Unhide the wrapped thermostat and delete saved timer state."""
     registry = er.async_get(hass)

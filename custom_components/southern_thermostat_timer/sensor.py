@@ -13,8 +13,8 @@ from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import SouthernThermostatConfigEntry
-from .entity import SouthernThermostatEntity
+from . import SouthernThermostatTimerConfigEntry
+from .entity import SouthernThermostatTimerEntity
 
 PARALLEL_UPDATES = 0
 # Refreshes the runtime sensor while the thermostat runs.
@@ -23,14 +23,14 @@ SCAN_INTERVAL = timedelta(minutes=1)
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: SouthernThermostatConfigEntry,
+    entry: SouthernThermostatTimerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the fan timer sensors."""
     async_add_entities([FanTimerEnds(hass, entry), RuntimeThisHour(hass, entry)])
 
 
-class FanTimerEnds(SouthernThermostatEntity, SensorEntity):
+class FanTimerEnds(SouthernThermostatTimerEntity, SensorEntity):
     """When the running fan timer ends; unknown when no timer runs."""
 
     _attr_has_entity_name = True
@@ -38,7 +38,7 @@ class FanTimerEnds(SouthernThermostatEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
     def __init__(
-        self, hass: HomeAssistant, entry: SouthernThermostatConfigEntry
+        self, hass: HomeAssistant, entry: SouthernThermostatTimerConfigEntry
     ) -> None:
         """Initialize the sensor."""
         super().__init__(hass, entry, entry.runtime_data, "fan_timer_ends")
@@ -49,7 +49,7 @@ class FanTimerEnds(SouthernThermostatEntity, SensorEntity):
         return self._timer.ends_at
 
 
-class RuntimeThisHour(SouthernThermostatEntity, SensorEntity):
+class RuntimeThisHour(SouthernThermostatTimerEntity, SensorEntity):
     """Minutes the HVAC or fan has run since the start of the hour."""
 
     _attr_has_entity_name = True
@@ -61,7 +61,7 @@ class RuntimeThisHour(SouthernThermostatEntity, SensorEntity):
     _attr_should_poll = True
 
     def __init__(
-        self, hass: HomeAssistant, entry: SouthernThermostatConfigEntry
+        self, hass: HomeAssistant, entry: SouthernThermostatTimerConfigEntry
     ) -> None:
         """Initialize the sensor."""
         super().__init__(hass, entry, entry.runtime_data, "runtime_this_hour")

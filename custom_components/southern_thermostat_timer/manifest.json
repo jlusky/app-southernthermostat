@@ -1,6 +1,6 @@
 {
-  "domain": "southern_thermostat",
-  "name": "Southern Thermostat",
+  "domain": "southern_thermostat_timer",
+  "name": "Southern Thermostat Timer",
   "codeowners": ["@jlusky"],
   "config_flow": true,
   "dependencies": ["climate"],

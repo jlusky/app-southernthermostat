@@ -1,4 +1,4 @@
-"""Base entity for Southern Thermostat."""
+"""Base entity for Southern Thermostat Timer."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ from .const import DOMAIN
 from .fan_timer import FanTimer
 
 
-class SouthernThermostatEntity(Entity):
-    """An entity that belongs to one Southern Thermostat."""
+class SouthernThermostatTimerEntity(Entity):
+    """An entity that belongs to one Southern Thermostat Timer."""
 
     _attr_should_poll = False
 

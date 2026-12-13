@@ -1,4 +1,4 @@
-"""Config flow for Southern Thermostat."""
+"""Config flow for Southern Thermostat Timer."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def _fan_mode_schema(
     }
 
 
-class SouthernThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
+class SouthernThermostatTimerConfigFlow(ConfigFlow, domain=DOMAIN):
     """Wrap an existing thermostat."""
 
     VERSION = 1
@@ -176,10 +176,10 @@ class SouthernThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: Any) -> OptionsFlow:
         """Return the options flow."""
-        return SouthernThermostatOptionsFlow()
+        return SouthernThermostatTimerOptionsFlow()
 
 
-class SouthernThermostatOptionsFlow(OptionsFlow):
+class SouthernThermostatTimerOptionsFlow(OptionsFlow):
     """Change the timer's fan mode, source visibility and run-when-off."""
 
     async def async_step_init(

@@ -1,10 +1,10 @@
-"""Constants for the Southern Thermostat integration."""
+"""Constants for the Southern Thermostat Timer integration."""
 
 from __future__ import annotations
 
 from typing import Final
 
-DOMAIN: Final = "southern_thermostat"
+DOMAIN: Final = "southern_thermostat_timer"
 
 CONF_SOURCE: Final = "source"
 CONF_RUN_FAN_MODE: Final = "run_fan_mode"

@@ -9,23 +9,23 @@ from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import SouthernThermostatConfigEntry
+from . import SouthernThermostatTimerConfigEntry
 from .const import MAX_DURATION_MINUTES, MAX_MIN_RUNTIME_MINUTES, MIN_DURATION_MINUTES
-from .entity import SouthernThermostatEntity
+from .entity import SouthernThermostatTimerEntity
 
 PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: SouthernThermostatConfigEntry,
+    entry: SouthernThermostatTimerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the fan timer duration and hourly minimum runtime."""
     async_add_entities([FanTimerDuration(hass, entry), MinimumRuntime(hass, entry)])
 
 
-class FanTimerDuration(SouthernThermostatEntity, NumberEntity):
+class FanTimerDuration(SouthernThermostatTimerEntity, NumberEntity):
     """Minutes the fan runs when the timer is started without a duration."""
 
     _attr_has_entity_name = True
@@ -39,7 +39,7 @@ class FanTimerDuration(SouthernThermostatEntity, NumberEntity):
     _attr_mode = NumberMode.BOX
 
     def __init__(
-        self, hass: HomeAssistant, entry: SouthernThermostatConfigEntry
+        self, hass: HomeAssistant, entry: SouthernThermostatTimerConfigEntry
     ) -> None:
         """Initialize the duration."""
         super().__init__(hass, entry, entry.runtime_data, "fan_timer_duration")
@@ -54,7 +54,7 @@ class FanTimerDuration(SouthernThermostatEntity, NumberEntity):
         await self._timer.async_set_duration(timedelta(minutes=value))
 
 
-class MinimumRuntime(SouthernThermostatEntity, NumberEntity):
+class MinimumRuntime(SouthernThermostatTimerEntity, NumberEntity):
     """Minimum minutes per hour the HVAC or fan should run; 0 turns it off."""
 
     _attr_has_entity_name = True
@@ -68,7 +68,7 @@ class MinimumRuntime(SouthernThermostatEntity, NumberEntity):
     _attr_mode = NumberMode.BOX
 
     def __init__(
-        self, hass: HomeAssistant, entry: SouthernThermostatConfigEntry
+        self, hass: HomeAssistant, entry: SouthernThermostatTimerConfigEntry
     ) -> None:
         """Initialize the minimum runtime."""
         super().__init__(hass, entry, entry.runtime_data, "min_runtime")

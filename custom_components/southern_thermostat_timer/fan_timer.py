@@ -1,4 +1,4 @@
-"""Fan run timer shared by the entities of one Southern Thermostat."""
+"""Fan run timer shared by the entities of one Southern Thermostat Timer."""
 
 from __future__ import annotations
 
