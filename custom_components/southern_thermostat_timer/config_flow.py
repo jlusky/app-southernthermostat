@@ -23,6 +23,7 @@ from .const import (
     CONF_DEFAULT_DURATION,
     CONF_HIDE_SOURCE,
     CONF_MIN_RUNTIME,
+    CONF_REPLACE_SOURCE,
     CONF_RUN_FAN_MODE,
     CONF_RUN_WHEN_OFF,
     CONF_SOURCE,
@@ -71,6 +72,7 @@ def _fan_mode_schema(
     hide_source: bool,
     run_when_off: bool,
     timer_durations: list[int],
+    replace_source: bool,
 ) -> dict[vol.Marker, Any]:
     choices = sorted({*_SUGGESTED_DURATIONS, *timer_durations})
     return {
@@ -92,6 +94,9 @@ def _fan_mode_schema(
                 mode=selector.SelectSelectorMode.DROPDOWN,
             )
         ),
+        vol.Required(
+            CONF_REPLACE_SOURCE, default=replace_source
+        ): selector.BooleanSelector(),
         vol.Required(CONF_HIDE_SOURCE, default=hide_source): selector.BooleanSelector(),
         vol.Required(
             CONF_RUN_WHEN_OFF, default=run_when_off
@@ -175,6 +180,7 @@ class SouthernThermostatTimerConfigFlow(ConfigFlow, domain=DOMAIN):
                 options={
                     CONF_RUN_FAN_MODE: user_input[CONF_RUN_FAN_MODE],
                     CONF_HIDE_SOURCE: user_input[CONF_HIDE_SOURCE],
+                    CONF_REPLACE_SOURCE: user_input[CONF_REPLACE_SOURCE],
                     CONF_RUN_WHEN_OFF: user_input[CONF_RUN_WHEN_OFF],
                     CONF_TIMER_DURATIONS: durations,
                     CONF_DEFAULT_DURATION: user_input[CONF_DEFAULT_DURATION],
@@ -188,6 +194,7 @@ class SouthernThermostatTimerConfigFlow(ConfigFlow, domain=DOMAIN):
             True,
             False,
             DEFAULT_TIMER_DURATIONS,
+            True,
         )
         schema[
             vol.Required(
@@ -265,6 +272,7 @@ class SouthernThermostatTimerOptionsFlow(OptionsFlow):
                     self.config_entry.options.get(
                         CONF_TIMER_DURATIONS, DEFAULT_TIMER_DURATIONS
                     ),
+                    self.config_entry.options.get(CONF_REPLACE_SOURCE, True),
                 )
             ),
             errors=errors,

@@ -10,6 +10,8 @@ You no longer need a timer helper, automations and extra dashboard buttons for e
 
 ## Using the fan timer
 
+Set up each thermostat once, and your existing dashboards, automations and scripts use the new thermostat without any edits: it takes over the original thermostat's entity ID (see [Set up](#set-up)).
+
 The timer lives in the thermostat's fan mode list, next to its usual modes:
 
 - **In the thermostat's own controls** (the dialog that opens when you select the thermostat), the fan mode menu lists timed modes such as **Low for 15 min**, **Low for 1 hour**, **Low for 2 hours** and **Low for 4 hours**. Pick one to start the timer. While it runs, the fan mode shows the timed mode.
@@ -25,6 +27,8 @@ features:
 ```
 
 The integration loads the card feature itself, so there is no dashboard resource to add. It also works on the tile card.
+
+**Mushroom and other custom cards** control the new thermostat too, but can't show card features. Tap the card to open the thermostat's controls and pick a timed fan mode there. While a timer runs, the thermostat's action shows as **Fan**, so cards that show the action show the fan running.
 
 To stop a timer early, press **Stop**, or pick a plain fan mode: **Auto low** stops the timer and switches to Auto, while **Low** stops the timer and keeps the fan running.
 
@@ -89,7 +93,11 @@ Copy `custom_components/southern_thermostat_timer` into the `custom_components` 
 2. Pick the thermostat to add a fan timer to. Its fan must support fan modes.
 3. Choose the fan mode that runs the fan, the timer durations to offer, and optionally a minimum runtime per hour.
 
-By default, the original thermostat entity is hidden so that only the new one shows on dashboards. It keeps working, and it is unhidden if you delete the Southern Thermostat Timer. To change this, the fan mode the timer uses or the timer durations, select **Configure** on the Southern Thermostat Timer helper.
+By default, the new thermostat **replaces the original everywhere**: it takes over the original's entity ID (for example `climate.upstairs_thermostat`), and the original is renamed to end in `_original` and hidden. Every card, automation and script that used the original now uses the new thermostat, which passes everything on to the original. The original's history moves with it to the `_original` entity ID.
+
+To keep the original's entity ID instead, turn off **Replace the original thermostat everywhere**. The new thermostat then gets its own entity ID, ending in `_timer`, and you point your cards at it yourself. Deleting the helper gives the original its entity ID back.
+
+To change these, the fan mode the timer uses or the timer durations, select **Configure** on the Southern Thermostat Timer helper.
 
 Repeat for each thermostat.
 

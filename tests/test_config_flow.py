@@ -45,6 +45,7 @@ async def test_user_flow(
             "default_duration": {"minutes": 45},
             "min_runtime": 10,
             "timer_durations": ["30", "15", "90"],
+            "replace_source": False,
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY

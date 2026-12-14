@@ -220,6 +220,17 @@ class SouthernThermostatTimerClimate(SouthernThermostatTimerEntity, ClimateEntit
         )
 
     @property
+    def hvac_action(self) -> HVACAction | None:
+        """Report the fan running while a fan timer runs and nothing else does.
+
+        Cards that show the action, such as Mushroom cards, then show it.
+        """
+        action = self._attr_hvac_action
+        if self._timer.active and action in (None, HVACAction.IDLE, HVACAction.OFF):
+            return HVACAction.FAN
+        return action
+
+    @property
     def fan_mode(self) -> str | None:
         """Return the timed fan mode while the timer runs, else the source's."""
         return self._active_timed_fan_mode() or self._source_fan_mode

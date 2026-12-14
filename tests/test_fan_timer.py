@@ -831,3 +831,16 @@ async def test_other_duration_shows_as_fan_mode(
     state = hass.states.get(CLIMATE)
     assert state.attributes["fan_mode"] == "Low for 45 min"
     assert "Low for 45 min" in state.attributes["fan_modes"]
+
+
+async def test_hvac_action_fan_during_timer(hass: HomeAssistant, setup_entry) -> None:
+    """While a timer runs and nothing else does, the action shows the fan."""
+    async_mock_service(hass, "climate", "set_fan_mode")
+    assert hass.states.get(CLIMATE).attributes["hvac_action"] == "idle"
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    assert hass.states.get(CLIMATE).attributes["hvac_action"] == "fan"
+    set_source(hass, fan_mode="Low", hvac_action="heating")
+    await hass.async_block_till_done()
+    assert hass.states.get(CLIMATE).attributes["hvac_action"] == "heating"
