@@ -26,13 +26,32 @@ from .const import (
     CONF_RUN_FAN_MODE,
     CONF_RUN_WHEN_OFF,
     CONF_SOURCE,
+    CONF_TIMER_DURATIONS,
     DEFAULT_DURATION_MINUTES,
+    DEFAULT_TIMER_DURATIONS,
     DOMAIN,
     MAX_DURATION_MINUTES,
     MAX_MIN_RUNTIME_MINUTES,
     MIN_DURATION_MINUTES,
 )
-from .fan_timer import guess_run_fan_mode
+from .fan_timer import duration_label, guess_run_fan_mode
+
+# Durations suggested for the timed fan modes; others can be typed in.
+_SUGGESTED_DURATIONS = [15, 30, 60, 120, 240, 480]
+
+
+def _parse_durations(values: list[str]) -> list[int] | None:
+    """Return sorted whole minutes, or None if any value is not valid."""
+    minutes: set[int] = set()
+    for value in values:
+        try:
+            number = int(str(value).strip())
+        except ValueError:
+            return None
+        if not MIN_DURATION_MINUTES <= number <= MAX_DURATION_MINUTES:
+            return None
+        minutes.add(number)
+    return sorted(minutes)
 
 
 def _fan_modes(hass: HomeAssistant, entity_id: str) -> list[str]:
@@ -51,11 +70,26 @@ def _fan_mode_schema(
     run_fan_mode: str | None,
     hide_source: bool,
     run_when_off: bool,
+    timer_durations: list[int],
 ) -> dict[vol.Marker, Any]:
+    choices = sorted({*_SUGGESTED_DURATIONS, *timer_durations})
     return {
         vol.Required(CONF_RUN_FAN_MODE, default=run_fan_mode): selector.SelectSelector(
             selector.SelectSelectorConfig(
                 options=fan_modes, mode=selector.SelectSelectorMode.DROPDOWN
+            )
+        ),
+        vol.Required(
+            CONF_TIMER_DURATIONS, default=[str(m) for m in timer_durations]
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[
+                    selector.SelectOptionDict(value=str(m), label=duration_label(m))
+                    for m in choices
+                ],
+                multiple=True,
+                custom_value=True,
+                mode=selector.SelectSelectorMode.DROPDOWN,
             )
         ),
         vol.Required(CONF_HIDE_SOURCE, default=hide_source): selector.BooleanSelector(),
@@ -125,6 +159,9 @@ class SouthernThermostatTimerConfigFlow(ConfigFlow, domain=DOMAIN):
             )
             if not MIN_DURATION_MINUTES <= minutes <= MAX_DURATION_MINUTES:
                 errors[CONF_DEFAULT_DURATION] = "invalid_duration"
+            durations = _parse_durations(user_input[CONF_TIMER_DURATIONS])
+            if durations is None:
+                errors[CONF_TIMER_DURATIONS] = "invalid_timer_durations"
         if user_input is not None and not errors:
             registry_entry = er.async_get(self.hass).async_get(self._source_entity_id)
             return self.async_create_entry(
@@ -139,12 +176,19 @@ class SouthernThermostatTimerConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_RUN_FAN_MODE: user_input[CONF_RUN_FAN_MODE],
                     CONF_HIDE_SOURCE: user_input[CONF_HIDE_SOURCE],
                     CONF_RUN_WHEN_OFF: user_input[CONF_RUN_WHEN_OFF],
+                    CONF_TIMER_DURATIONS: durations,
                     CONF_DEFAULT_DURATION: user_input[CONF_DEFAULT_DURATION],
                     CONF_MIN_RUNTIME: user_input.get(CONF_MIN_RUNTIME, 0),
                 },
             )
 
-        schema = _fan_mode_schema(fan_modes, guess_run_fan_mode(fan_modes), True, False)
+        schema = _fan_mode_schema(
+            fan_modes,
+            guess_run_fan_mode(fan_modes),
+            True,
+            False,
+            DEFAULT_TIMER_DURATIONS,
+        )
         schema[
             vol.Required(
                 CONF_DEFAULT_DURATION, default={"minutes": DEFAULT_DURATION_MINUTES}
@@ -186,10 +230,19 @@ class SouthernThermostatTimerOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Manage the options."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(
-                data={**self.config_entry.options, **user_input}
-            )
+            durations = _parse_durations(user_input[CONF_TIMER_DURATIONS])
+            if durations is None:
+                errors[CONF_TIMER_DURATIONS] = "invalid_timer_durations"
+            else:
+                return self.async_create_entry(
+                    data={
+                        **self.config_entry.options,
+                        **user_input,
+                        CONF_TIMER_DURATIONS: durations,
+                    }
+                )
 
         try:
             source_entity_id = er.async_validate_entity_id(
@@ -209,6 +262,14 @@ class SouthernThermostatTimerOptionsFlow(OptionsFlow):
                     run_fan_mode,
                     self.config_entry.options.get(CONF_HIDE_SOURCE, True),
                     self.config_entry.options.get(CONF_RUN_WHEN_OFF, False),
+                    self.config_entry.options.get(
+                        CONF_TIMER_DURATIONS, DEFAULT_TIMER_DURATIONS
+                    ),
                 )
             ),
+            errors=errors,
+            description_placeholders={
+                "min": str(MIN_DURATION_MINUTES),
+                "max": str(MAX_DURATION_MINUTES),
+            },
         )

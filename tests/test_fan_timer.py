@@ -30,7 +30,15 @@ async def test_entities_mirror_source(hass: HomeAssistant, setup_entry) -> None:
     state = hass.states.get(CLIMATE)
     assert state.state == "heat"
     assert state.attributes["fan_mode"] == "Auto low"
-    assert state.attributes["fan_modes"] == ["Auto low", "Low"]
+    assert state.attributes["fan_modes"] == [
+        "Auto low",
+        "Low",
+        "Low for 15 min",
+        "Low for 1 hour",
+        "Low for 2 hours",
+        "Low for 4 hours",
+    ]
+    assert state.attributes["fan_timer_durations"] == [15, 60, 120, 240]
     assert state.attributes["current_temperature"] == 70
     assert state.attributes["temperature"] == 68
     assert state.attributes["fan_timer_active"] is False
@@ -767,3 +775,59 @@ async def test_hourly_check_does_not_replace_queued_user_timer(
     # The user start runs once the lock is free, at the top of the hour.
     assert timer.ends_at == hour + timedelta(minutes=30)
     assert len(calls) == 1
+
+
+async def test_timed_fan_mode_starts_timer(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Picking a timed fan mode runs the fan, then restores the fan mode."""
+    entity = hass.data["climate"].get_entity(CLIMATE)
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+
+    await entity.async_set_fan_mode("Low for 1 hour")
+    assert calls[-1].data == {"entity_id": SOURCE, "fan_mode": "Low"}
+    set_source(hass, fan_mode="Low")
+    await hass.async_block_till_done()
+    state = hass.states.get(CLIMATE)
+    assert state.attributes["fan_mode"] == "Low for 1 hour"
+    assert state.attributes["fan_timer_active"] is True
+    assert hass.states.get(SWITCH).state == "on"
+
+    freezer.tick(timedelta(hours=1, seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert calls[-1].data["fan_mode"] == "Auto low"
+    set_source(hass, fan_mode="Auto low")
+    await hass.async_block_till_done()
+    assert hass.states.get(CLIMATE).attributes["fan_mode"] == "Auto low"
+
+
+async def test_plain_fan_mode_stops_timer(hass: HomeAssistant, setup_entry) -> None:
+    """Picking a plain fan mode during the timer stops it and keeps that mode."""
+    entity = hass.data["climate"].get_entity(CLIMATE)
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    await entity.async_set_fan_mode("Low for 2 hours")
+    set_source(hass, fan_mode="Low")
+    await hass.async_block_till_done()
+
+    await entity.async_set_fan_mode("Low")
+    await hass.async_block_till_done()
+    assert calls[-1].data == {"entity_id": SOURCE, "fan_mode": "Low"}
+    assert hass.states.get(SWITCH).state == "off"
+    assert hass.states.get(CLIMATE).attributes["fan_mode"] == "Low"
+
+
+async def test_other_duration_shows_as_fan_mode(
+    hass: HomeAssistant, setup_entry
+) -> None:
+    """A timer started for an unlisted duration still shows as a fan mode."""
+    async_mock_service(hass, "climate", "set_fan_mode")
+    await hass.services.async_call(
+        "southern_thermostat_timer",
+        "start_fan_timer",
+        {"entity_id": CLIMATE, "duration": {"minutes": 45}},
+        blocking=True,
+    )
+    state = hass.states.get(CLIMATE)
+    assert state.attributes["fan_mode"] == "Low for 45 min"
+    assert "Low for 45 min" in state.attributes["fan_modes"]

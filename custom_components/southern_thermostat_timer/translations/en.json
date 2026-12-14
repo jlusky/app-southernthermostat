@@ -21,20 +21,23 @@
           "hide_source": "Hide the original thermostat",
           "default_duration": "Default timer duration",
           "min_runtime": "Minimum runtime per hour",
-          "run_when_off": "Run the minimum while the thermostat is off"
+          "run_when_off": "Run the minimum while the thermostat is off",
+          "timer_durations": "Timer durations"
         },
         "data_description": {
           "run_fan_mode": "The fan mode that keeps the fan running. When the timer ends, the fan goes back to the mode it was in before, such as Auto.",
           "hide_source": "Hide the original thermostat entity so that only the new one shows on dashboards. It still works, and is unhidden when you delete this thermostat.",
           "default_duration": "How long the fan runs when the timer starts without a duration. You can change it later with the Fan timer duration entity.",
           "min_runtime": "At the start of each hour, if the heating, cooling or fan ran for less than this many minutes in the past hour, the fan runs for this many minutes. 0 turns this off. You can change it later with the Minimum runtime per hour entity.",
-          "run_when_off": "Also run the fan for the minimum runtime per hour when the thermostat's mode is Off. Leave unchecked to skip the minimum while it is off."
+          "run_when_off": "Also run the fan for the minimum runtime per hour when the thermostat's mode is Off. Leave unchecked to skip the minimum while it is off.",
+          "timer_durations": "Durations offered as timed fan modes, such as Low for 1 hour, in the thermostat's fan mode list and on the thermostat card. Pick from the list or type a number of minutes."
         }
       }
     },
     "error": {
       "no_fan_modes": "This thermostat has no fan modes, so its fan cannot be run on a timer.",
-      "invalid_duration": "The default timer duration must be between {min} and {max} minutes."
+      "invalid_duration": "The default timer duration must be between {min} and {max} minutes.",
+      "invalid_timer_durations": "Timer durations must be whole numbers of minutes between {min} and {max}."
     },
     "abort": {
       "already_configured": "This thermostat already has a Southern Thermostat Timer."
@@ -47,17 +50,22 @@
         "data": {
           "run_fan_mode": "Fan mode while the timer runs",
           "hide_source": "Hide the original thermostat",
-          "run_when_off": "Run the minimum while the thermostat is off"
+          "run_when_off": "Run the minimum while the thermostat is off",
+          "timer_durations": "Timer durations"
         },
         "data_description": {
           "run_fan_mode": "The fan mode that keeps the fan running. When the timer ends, the fan goes back to the mode it was in before, such as Auto.",
           "hide_source": "Hide the original thermostat entity so that only the new one shows on dashboards.",
-          "run_when_off": "Also run the fan for the minimum runtime per hour when the thermostat's mode is Off. Leave unchecked to skip the minimum while it is off."
+          "run_when_off": "Also run the fan for the minimum runtime per hour when the thermostat's mode is Off. Leave unchecked to skip the minimum while it is off.",
+          "timer_durations": "Durations offered as timed fan modes, such as Low for 1 hour, in the thermostat's fan mode list and on the thermostat card. Pick from the list or type a number of minutes."
         }
       }
     },
     "abort": {
       "source_missing": "The original thermostat no longer exists."
+    },
+    "error": {
+      "invalid_timer_durations": "Timer durations must be whole numbers of minutes between {min} and {max}."
     }
   },
   "entity": {
@@ -72,6 +80,9 @@
           },
           "fan_timer_restore_fan_mode": {
             "name": "Fan mode after timer"
+          },
+          "fan_timer_durations": {
+            "name": "Fan timer durations"
           }
         }
       }

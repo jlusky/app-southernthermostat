@@ -44,6 +44,7 @@ async def test_user_flow(
             "run_when_off": False,
             "default_duration": {"minutes": 45},
             "min_runtime": 10,
+            "timer_durations": ["30", "15", "90"],
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -57,6 +58,7 @@ async def test_user_flow(
     assert hass.states.get("number.upstairs_fan_timer_duration").state == "45.0"
     assert hass.states.get("number.upstairs_minimum_runtime_per_hour").state == "10.0"
     assert entry_options(hass)["run_when_off"] is False
+    assert entry_options(hass)["timer_durations"] == [15, 30, 90]
 
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert await hass.config_entries.async_remove(entry.entry_id)
@@ -99,3 +101,27 @@ async def test_invalid_default_duration(hass: HomeAssistant) -> None:
     )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"default_duration": "invalid_duration"}
+
+
+async def test_invalid_timer_durations(hass: HomeAssistant) -> None:
+    """Timer durations that are not whole minutes in range are refused."""
+    set_source(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"source": SOURCE}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "run_fan_mode": "Low",
+            "hide_source": True,
+            "run_when_off": False,
+            "default_duration": {"minutes": 30},
+            "min_runtime": 0,
+            "timer_durations": ["15", "soon"],
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"timer_durations": "invalid_timer_durations"}

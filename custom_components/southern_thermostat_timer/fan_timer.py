@@ -58,6 +58,19 @@ def _hour_start(moment: datetime) -> datetime:
 _LOGGER = logging.getLogger(__name__)
 
 
+def duration_label(minutes: float) -> str:
+    """Return a short label for a duration, such as 15 min or 2 hours."""
+    if minutes >= 60 and minutes % 60 == 0:
+        hours = int(minutes // 60)
+        return "1 hour" if hours == 1 else f"{hours} hours"
+    return f"{minutes:g} min"
+
+
+def timed_fan_mode(run_fan_mode: str, minutes: float) -> str:
+    """Return the fan mode name that runs the fan for a while, like Low for 1 hour."""
+    return f"{run_fan_mode} for {duration_label(minutes)}"
+
+
 def guess_run_fan_mode(fan_modes: list[str]) -> str | None:
     """Pick the fan mode that most likely means "fan on" for a thermostat."""
     lowered = [mode.lower() for mode in fan_modes]
@@ -86,6 +99,7 @@ class FanTimer:
         min_runtime_minutes: float = 0,
         *,
         run_when_off: bool = False,
+        timed_durations: list[int] | None = None,
     ) -> None:
         """Initialize the timer."""
         self.hass = hass
@@ -106,6 +120,10 @@ class FanTimer:
         # to _runtime_checked_at, and whether it is running now.
         self.min_runtime_minutes = min_runtime_minutes
         self.run_when_off = run_when_off
+        # Minutes offered as timed fan modes, such as Low for 1 hour.
+        self.timed_durations = list(timed_durations or [])
+        # How long the running timer was started for.
+        self.run_duration: timedelta | None = None
         self._runtime_seconds = 0.0
         self._runtime_checked_at = dt_util.utcnow()
         self._running = False
@@ -185,6 +203,8 @@ class FanTimer:
             if (ends_at := data.get("ends_at")) is not None:
                 self.ends_at = dt_util.parse_datetime(ends_at)
             self.minimum_run = data.get("minimum_run", False) and self.active
+            if self.active and (run_minutes := data.get("run_duration_minutes")):
+                self.run_duration = timedelta(minutes=run_minutes)
             self._count_as_minimum_run = self.minimum_run
             self._restore_sent = data.get("restore_sent")
             if (sent_at := data.get("restore_sent_at")) is not None:
@@ -300,7 +320,12 @@ class FanTimer:
                 },
             )
 
-        previous = (self.ends_at, self.active_fan_mode, self.minimum_run)
+        previous = (
+            self.ends_at,
+            self.active_fan_mode,
+            self.minimum_run,
+            self.run_duration,
+        )
         was_active = self.active
         if not was_active:
             # Only remember the mode from before the first start, so that
@@ -322,6 +347,7 @@ class FanTimer:
             # Not counting a make-up run is safe even if starting it fails.
             self._count_as_minimum_run = True
         self.ends_at = dt_util.utcnow() + duration
+        self.run_duration = duration
         self._generation += 1
         generation = self._generation
         self._schedule_expire()
@@ -346,7 +372,12 @@ class FanTimer:
                     # Keep the timer that was already running, and the fan
                     # mode it returns to. Runtime counting never switched to
                     # the failed start, so what was counted meanwhile stands.
-                    self.ends_at, self.active_fan_mode, self.minimum_run = previous
+                    (
+                        self.ends_at,
+                        self.active_fan_mode,
+                        self.minimum_run,
+                        self.run_duration,
+                    ) = previous
                     self._count_as_minimum_run = self.minimum_run
                     self._schedule_expire()
                     self._async_update_running(self._is_running(self.source_state))
@@ -402,6 +433,7 @@ class FanTimer:
         self.ends_at = None
         self.active_fan_mode = None
         self.restore_fan_mode = None
+        self.run_duration = None
         self.minimum_run = False
         self._count_as_minimum_run = False
         self._generation += 1
@@ -624,6 +656,9 @@ class FanTimer:
             "runtime_checked_at": dt_util.utcnow().isoformat(),
             "running": self._running,
             "minimum_run": self.minimum_run,
+            "run_duration_minutes": self.run_duration.total_seconds() / 60
+            if self.run_duration
+            else None,
             "restore_sent": self._restore_sent,
             "restore_sent_at": self._restore_sent_at.isoformat()
             if self._restore_sent_at

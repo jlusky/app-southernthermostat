@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 import logging
+from pathlib import Path
 from typing import Any
 
 from homeassistant.components import persistent_notification
@@ -19,6 +20,8 @@ from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.event import async_track_entity_registry_updated_event
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 import voluptuous as vol
 
 from .const import (
@@ -28,6 +31,8 @@ from .const import (
     CONF_RUN_FAN_MODE,
     CONF_RUN_WHEN_OFF,
     CONF_SOURCE,
+    CONF_TIMER_DURATIONS,
+    DEFAULT_TIMER_DURATIONS,
     DOMAIN,
     STORAGE_VERSION,
 )
@@ -43,6 +48,29 @@ PLATFORMS: list[Platform] = [
 ]
 
 type SouthernThermostatTimerConfigEntry = ConfigEntry[FanTimer]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+# The thermostat card feature, served from the integration's frontend folder.
+FRONTEND_URL = f"/{DOMAIN}"
+FRONTEND_FILE = "southern-thermostat-timer-feature.js"
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the card feature and load it into the frontend."""
+    if hass.http is None or "frontend" not in hass.config.components:
+        # Not running with a frontend, for example in tests.
+        return True
+    from homeassistant.components.frontend import add_extra_js_url  # noqa: PLC0415
+    from homeassistant.components.http import StaticPathConfig  # noqa: PLC0415
+
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(FRONTEND_URL, str(Path(__file__).parent / "frontend"), True)]
+    )
+    version = (await async_get_integration(hass, DOMAIN)).version
+    # The version in the URL makes browsers load the new file after an update.
+    add_extra_js_url(hass, f"{FRONTEND_URL}/{FRONTEND_FILE}?v={version}")
+    return True
 
 
 def _duration_from_options(entry: ConfigEntry) -> timedelta:
@@ -75,6 +103,9 @@ async def async_setup_entry(
         _duration_from_options(entry),
         entry.options.get(CONF_MIN_RUNTIME, 0),
         run_when_off=entry.options.get(CONF_RUN_WHEN_OFF, False),
+        timed_durations=entry.options.get(
+            CONF_TIMER_DURATIONS, DEFAULT_TIMER_DURATIONS
+        ),
     )
     await timer.async_setup()
     entry.runtime_data = timer

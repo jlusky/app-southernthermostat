@@ -1,9 +1,17 @@
 {
   "domain": "southern_thermostat_timer",
   "name": "Southern Thermostat Timer",
-  "codeowners": ["@jlusky"],
+  "after_dependencies": [
+    "frontend",
+    "http"
+  ],
+  "codeowners": [
+    "@jlusky"
+  ],
   "config_flow": true,
-  "dependencies": ["climate"],
+  "dependencies": [
+    "climate"
+  ],
   "documentation": "https://github.com/jlusky/app-southernthermostattimer",
   "integration_type": "helper",
   "iot_class": "calculated",

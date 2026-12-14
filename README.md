@@ -4,9 +4,31 @@
 
 A Home Assistant integration that adds a fan timer to any thermostat.
 
-Pick a thermostat you already have in Home Assistant, and Southern Thermostat Timer adds a new thermostat that controls it, plus a fan timer. Start the timer and the fan runs for as long as you choose. When the timer ends, the fan goes back to the mode it was in before, such as Auto.
+Pick a thermostat you already have in Home Assistant, and Southern Thermostat Timer adds a new thermostat that controls it, with the fan timer built into its own controls. Pick a fan mode such as **Low for 1 hour**, and the fan runs for an hour. Then it goes back to the mode it was in before, such as Auto.
 
-You no longer need a timer helper and automations for each thermostat.
+You no longer need a timer helper, automations and extra dashboard buttons for each thermostat.
+
+## Using the fan timer
+
+The timer lives in the thermostat's fan mode list, next to its usual modes:
+
+- **In the thermostat's own controls** (the dialog that opens when you select the thermostat), the fan mode menu lists timed modes such as **Low for 15 min**, **Low for 1 hour**, **Low for 2 hours** and **Low for 4 hours**. Pick one to start the timer. While it runs, the fan mode shows the timed mode.
+- **On the thermostat card**, add the **Fan modes** feature to get the same choices under the dial.
+- **On the thermostat card**, also add the **Southern Thermostat Timer** feature for one-tap duration buttons. While a timer runs, it shows the time left and a **Stop** button.
+
+```yaml
+type: thermostat
+entity: climate.upstairs_thermostat
+features:
+  - type: climate-fan-modes
+  - type: custom:southern-thermostat-timer-feature
+```
+
+The integration loads the card feature itself, so there is no dashboard resource to add. It also works on the tile card.
+
+To stop a timer early, press **Stop**, or pick a plain fan mode: **Auto low** stops the timer and switches to Auto, while **Low** stops the timer and keeps the fan running.
+
+The durations are set per thermostat during setup, and can be changed later with **Configure** on the helper.
 
 ## What you get
 
@@ -14,8 +36,8 @@ For each thermostat you add:
 
 | Entity | What it does |
 | --- | --- |
-| Thermostat (`climate`) | Shows and controls the original thermostat: modes, temperatures, fan and presets. Its attributes show whether the fan timer runs, when it ends, and the fan mode it goes back to. |
-| Fan timer (`switch`) | Turn on to run the fan for the set duration. Turn off to stop early and put the fan mode back now. |
+| Thermostat (`climate`) | Shows and controls the original thermostat: modes, temperatures, fan and presets, plus the timed fan modes. Its attributes show whether the fan timer runs, when it ends, and the fan mode it goes back to. |
+| Fan timer (`switch`) | For automations and voice: turn on to run the fan for the set duration, turn off to stop early and put the fan mode back now. |
 | Fan timer duration (`number`) | How many minutes the fan runs when you turn on the Fan timer switch. |
 | Fan timer ends (`sensor`) | When the running timer ends. |
 | Minimum runtime per hour (`number`) | Minutes per hour the system should move air. 0 turns it off. See [Minimum runtime per hour](#minimum-runtime-per-hour). |
@@ -28,7 +50,8 @@ These show up on the original thermostat's device page.
 - **Start:** remembers the current fan mode, then sets the fan mode that runs the fan (for example On, or Low on Z-Wave thermostats whose modes are Auto low and Low). Setup suggests one based on your thermostat's fan modes.
 - **End:** puts the fan mode back to what it was before the timer started.
 - **Start again while it runs:** restarts the timer with the new duration, and still goes back to the fan mode from before the first start.
-- **Change the fan mode yourself while it runs** (in Home Assistant or at the thermostat): the timer stops and leaves the fan as you set it.
+- **Pick another timed fan mode while it runs:** restarts the timer with that duration.
+- **Change the fan mode yourself while it runs** (to a plain fan mode in Home Assistant, or at the thermostat): the timer stops and leaves the fan as you set it.
 - **Home Assistant restarts:** the timer carries on. If it ran out while Home Assistant was stopped, the fan mode is put back as soon as Home Assistant starts.
 - **Thermostat offline when the timer ends:** the fan mode is put back when it comes back online.
 
@@ -64,9 +87,9 @@ Copy `custom_components/southern_thermostat_timer` into the `custom_components` 
 
 1. Go to **Settings > Devices & services > Helpers**, select **Create helper**, and choose **Southern Thermostat Timer**.
 2. Pick the thermostat to add a fan timer to. Its fan must support fan modes.
-3. Choose the fan mode that runs the fan, the default timer duration, and optionally a minimum runtime per hour.
+3. Choose the fan mode that runs the fan, the timer durations to offer, and optionally a minimum runtime per hour.
 
-By default, the original thermostat entity is hidden so that only the new one shows on dashboards. It keeps working, and it is unhidden if you delete the Southern Thermostat Timer. To change this, or the fan mode the timer uses, select **Configure** on the Southern Thermostat Timer helper.
+By default, the original thermostat entity is hidden so that only the new one shows on dashboards. It keeps working, and it is unhidden if you delete the Southern Thermostat Timer. To change this, the fan mode the timer uses or the timer durations, select **Configure** on the Southern Thermostat Timer helper.
 
 Repeat for each thermostat.
 
@@ -93,51 +116,9 @@ data:
 | --- | --- | --- |
 | `restore` | No | Put the fan mode back now. Defaults to true. Set to false to leave the fan as it is. |
 
-## Dashboard example
+## Other entities on a dashboard
 
-```yaml
-type: thermostat
-entity: climate.upstairs_thermostat
-features:
-  - type: climate-fan-modes
-```
-
-Buttons for common durations:
-
-```yaml
-type: horizontal-stack
-cards:
-  - type: button
-    name: 15 min
-    icon: mdi:fan-clock
-    tap_action:
-      action: perform-action
-      perform_action: southern_thermostat_timer.start_fan_timer
-      target:
-        entity_id: climate.upstairs_thermostat
-      data:
-        duration: "00:15:00"
-  - type: button
-    name: 2 hours
-    icon: mdi:fan-clock
-    tap_action:
-      action: perform-action
-      perform_action: southern_thermostat_timer.start_fan_timer
-      target:
-        entity_id: climate.upstairs_thermostat
-      data:
-        duration: "02:00:00"
-  - type: button
-    name: Stop
-    icon: mdi:fan-off
-    tap_action:
-      action: perform-action
-      perform_action: southern_thermostat_timer.cancel_fan_timer
-      target:
-        entity_id: climate.upstairs_thermostat
-```
-
-The timer entities:
+The settings and status entities, for an entities card:
 
 ```yaml
 type: entities

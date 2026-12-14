@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.climate import (
@@ -58,6 +59,7 @@ from . import SouthernThermostatTimerConfigEntry
 from .const import (
     ATTR_DURATION,
     ATTR_FAN_TIMER_ACTIVE,
+    ATTR_FAN_TIMER_DURATIONS,
     ATTR_FAN_TIMER_ENDS_AT,
     ATTR_FAN_TIMER_RESTORE_MODE,
     ATTR_RESTORE,
@@ -65,6 +67,7 @@ from .const import (
     SERVICE_START_FAN_TIMER,
 )
 from .entity import SouthernThermostatTimerEntity
+from .fan_timer import guess_run_fan_mode, timed_fan_mode
 
 PARALLEL_UPDATES = 0
 
@@ -119,6 +122,8 @@ class SouthernThermostatTimerClimate(SouthernThermostatTimerEntity, ClimateEntit
         self._attr_name = entry.title
         self._attr_temperature_unit = hass.config.units.temperature_unit
         self._source = entry.runtime_data.source_entity_id
+        self._source_fan_mode: str | None = None
+        self._source_fan_modes: list[str] | None = None
 
     async def async_added_to_hass(self) -> None:
         """Follow the wrapped thermostat."""
@@ -170,8 +175,8 @@ class SouthernThermostatTimerClimate(SouthernThermostatTimerEntity, ClimateEntit
         if (max_humidity := attrs.get(ATTR_MAX_HUMIDITY)) is not None:
             self._attr_max_humidity = max_humidity
 
-        self._attr_fan_mode = attrs.get(ATTR_FAN_MODE)
-        self._attr_fan_modes = attrs.get(ATTR_FAN_MODES)
+        self._source_fan_mode = attrs.get(ATTR_FAN_MODE)
+        self._source_fan_modes = attrs.get(ATTR_FAN_MODES)
         self._attr_preset_mode = attrs.get(ATTR_PRESET_MODE)
         self._attr_preset_modes = attrs.get(ATTR_PRESET_MODES)
         self._attr_swing_mode = attrs.get(ATTR_SWING_MODE)
@@ -183,6 +188,52 @@ class SouthernThermostatTimerClimate(SouthernThermostatTimerEntity, ClimateEntit
             attrs.get(ATTR_SUPPORTED_FEATURES, 0)
         )
 
+    # Timed fan modes ------------------------------------------------------
+
+    def _timed_fan_modes(self) -> dict[str, timedelta]:
+        """Return the timed fan modes, like Low for 1 hour, and their durations."""
+        timer = self._timer
+        run_mode = (
+            timer.active_fan_mode
+            or timer.run_fan_mode
+            or guess_run_fan_mode(self._source_fan_modes or [])
+        )
+        if run_mode is None:
+            return {}
+        modes = {
+            timed_fan_mode(run_mode, minutes): timedelta(minutes=minutes)
+            for minutes in timer.timed_durations
+        }
+        if (active := self._active_timed_fan_mode()) is not None:
+            # A timer started for another duration, for example by an
+            # action or the hourly minimum, still shows as a fan mode.
+            assert timer.run_duration is not None
+            modes.setdefault(active, timer.run_duration)
+        return modes
+
+    def _active_timed_fan_mode(self) -> str | None:
+        timer = self._timer
+        if not timer.active or timer.active_fan_mode is None or not timer.run_duration:
+            return None
+        return timed_fan_mode(
+            timer.active_fan_mode, timer.run_duration.total_seconds() / 60
+        )
+
+    @property
+    def fan_mode(self) -> str | None:
+        """Return the timed fan mode while the timer runs, else the source's."""
+        return self._active_timed_fan_mode() or self._source_fan_mode
+
+    @property
+    def fan_modes(self) -> list[str] | None:
+        """Return the source's fan modes followed by the timed fan modes."""
+        if self._source_fan_modes is None:
+            return None
+        return [
+            *self._source_fan_modes,
+            *(m for m in self._timed_fan_modes() if m not in self._source_fan_modes),
+        ]
+
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose the fan timer on the thermostat itself."""
@@ -193,6 +244,7 @@ class SouthernThermostatTimerClimate(SouthernThermostatTimerEntity, ClimateEntit
             if timer.ends_at
             else None,
             ATTR_FAN_TIMER_RESTORE_MODE: timer.restore_fan_mode,
+            ATTR_FAN_TIMER_DURATIONS: timer.timed_durations,
         }
 
     async def _async_call_source(self, service: str, data: dict[str, Any]) -> None:
@@ -217,7 +269,16 @@ class SouthernThermostatTimerClimate(SouthernThermostatTimerEntity, ClimateEntit
         await self._async_call_source(SERVICE_SET_TEMPERATURE, kwargs)
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
-        """Set the fan mode. A change during a fan timer stops the timer."""
+        """Set the fan mode.
+
+        A timed fan mode, like Low for 1 hour, starts the fan timer. Any other
+        fan mode stops a running timer and is passed on to the thermostat.
+        """
+        if (duration := self._timed_fan_modes().get(fan_mode)) is not None:
+            await self._timer.async_start(duration)
+            return
+        if self._timer.active:
+            await self._timer.async_cancel(restore=False)
         await self._async_call_source(SERVICE_SET_FAN_MODE, {ATTR_FAN_MODE: fan_mode})
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
