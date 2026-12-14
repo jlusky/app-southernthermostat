@@ -640,3 +640,40 @@ async def test_hourly_minimum_under_a_minute(
 
     await _move_to(hass, freezer, hour + timedelta(hours=1))
     assert calls[-1].data == {"entity_id": SOURCE, "fan_mode": "Low"}
+
+
+async def test_failed_restart_keeps_heating_runtime(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Heating during a failing restart of a make-up run still counts."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    hour = _top_of_next_hour()
+    await _move_to(hass, freezer, hour + timedelta(minutes=1))
+    await _set_min_runtime(hass, 10)
+
+    # A make-up run starts at the top of the hour and is not counted.
+    await _move_to(hass, freezer, hour + timedelta(hours=1))
+    assert calls[-1].data["fan_mode"] == "Low"
+    set_source(hass, fan_mode="Low", hvac_action="fan")
+    await hass.async_block_till_done()
+
+    async def _heat_then_fail(call: ServiceCall) -> None:
+        set_source(hass, fan_mode="Low", hvac_action="heating")
+        for _ in range(5):
+            await asyncio.sleep(0)
+        freezer.tick(timedelta(minutes=2))
+        raise HomeAssistantError("thermostat did not respond")
+
+    hass.services.async_register("climate", "set_fan_mode", _heat_then_fail)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "southern_thermostat_timer",
+            "start_fan_timer",
+            {"entity_id": CLIMATE, "fan_mode": "Auto low"},
+            blocking=True,
+        )
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH).state == "on"
+
+    await async_update_entity(hass, RUNTIME)
+    assert float(hass.states.get(RUNTIME).state) == 2.0

@@ -111,6 +111,10 @@ class FanTimer:
         self._running = False
         # True while the timer runs only to make up an hour's minimum runtime.
         self.minimum_run = False
+        # Whether runtime is counted as during a make-up run. It follows
+        # minimum_run, but a start that may still fail only changes it once
+        # it succeeds, so a failed start leaves the counting as it was.
+        self._count_as_minimum_run = False
         self._unsub_hourly: CALLBACK_TYPE | None = None
         # Start, cancel and expiry run one at a time.
         self._lock = asyncio.Lock()
@@ -178,6 +182,7 @@ class FanTimer:
             if (ends_at := data.get("ends_at")) is not None:
                 self.ends_at = dt_util.parse_datetime(ends_at)
             self.minimum_run = data.get("minimum_run", False) and self.active
+            self._count_as_minimum_run = self.minimum_run
             self._restore_sent = data.get("restore_sent")
             if (sent_at := data.get("restore_sent_at")) is not None:
                 self._restore_sent_at = dt_util.parse_datetime(sent_at)
@@ -287,8 +292,6 @@ class FanTimer:
             )
 
         previous = (self.ends_at, self.active_fan_mode, self.minimum_run)
-        previous_running = self._running
-        previous_runtime = self._runtime_seconds
         was_active = self.active
         if not was_active:
             # Only remember the mode from before the first start, so that
@@ -306,6 +309,9 @@ class FanTimer:
         self._pending_restore = None
         self.active_fan_mode = run_mode
         self.minimum_run = minimum_run
+        if minimum_run:
+            # Not counting a make-up run is safe even if starting it fails.
+            self._count_as_minimum_run = True
         self.ends_at = dt_util.utcnow() + duration
         self._generation += 1
         generation = self._generation
@@ -329,21 +335,21 @@ class FanTimer:
                     raise
                 if was_active:
                     # Keep the timer that was already running, and the fan
-                    # mode it returns to.
+                    # mode it returns to. Runtime counting never switched to
+                    # the failed start, so what was counted meanwhile stands.
                     self.ends_at, self.active_fan_mode, self.minimum_run = previous
+                    self._count_as_minimum_run = self.minimum_run
                     self._schedule_expire()
-                    if not previous_running:
-                        # Do not count the failed attempt, for example while
-                        # an idle make-up run was going.
-                        self._runtime_seconds = previous_runtime
-                        self._runtime_checked_at = dt_util.utcnow()
-                        self._running = False
                     self._async_update_running(self._is_running(self.source_state))
                     self._async_save()
                     self._async_notify()
                 else:
                     self._clear()
                 raise
+
+        if self._generation == generation:
+            self._count_as_minimum_run = minimum_run
+            self._async_update_running(self._is_running(self.source_state))
 
     async def async_cancel(self, restore: bool = True) -> None:
         """Stop the timer, and put the fan mode back unless restore is False."""
@@ -388,6 +394,7 @@ class FanTimer:
         self.active_fan_mode = None
         self.restore_fan_mode = None
         self.minimum_run = False
+        self._count_as_minimum_run = False
         self._generation += 1
         self._async_update_running(self._is_running(self.source_state))
         self._async_save()
@@ -510,8 +517,8 @@ class FanTimer:
         action = state.attributes.get(ATTR_HVAC_ACTION)
         if action is not None and action not in _NOT_RUNNING_ACTIONS:
             # Fan-only during a make-up run is the make-up run itself.
-            return not (self.minimum_run and action == HVACAction.FAN)
-        if self.minimum_run:
+            return not (self._count_as_minimum_run and action == HVACAction.FAN)
+        if self._count_as_minimum_run:
             # A make-up run belongs to the hour that fell short, so it does
             # not count toward the hour it runs in.
             return False
