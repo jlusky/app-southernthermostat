@@ -1,0 +1,28 @@
+start_fan_timer:
+  target:
+    entity:
+      integration: southern_thermostat_timer
+      domain: climate
+  fields:
+    duration:
+      required: false
+      example: "00:30:00"
+      selector:
+        duration:
+    fan_mode:
+      required: false
+      example: "Low"
+      selector:
+        text:
+
+cancel_fan_timer:
+  target:
+    entity:
+      integration: southern_thermostat_timer
+      domain: climate
+  fields:
+    restore:
+      required: false
+      default: true
+      selector:
+        boolean:

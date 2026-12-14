@@ -1,0 +1,156 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a Southern Thermostat Timer",
+        "description": "Pick an existing thermostat. Southern Thermostat Timer adds a thermostat that controls it and can run its fan on a timer.",
+        "data": {
+          "source": "Thermostat",
+          "name": "Name"
+        },
+        "data_description": {
+          "source": "The thermostat to control. It must support fan modes.",
+          "name": "Name of the new thermostat. Leave empty to use the name of the thermostat you picked."
+        }
+      },
+      "fan": {
+        "title": "Fan timer",
+        "description": "Settings for the fan timer of {entity_id}.",
+        "data": {
+          "run_fan_mode": "Fan mode while the timer runs",
+          "hide_source": "Hide the original thermostat",
+          "default_duration": "Default timer duration",
+          "min_runtime": "Minimum runtime per hour",
+          "run_when_off": "Run the minimum while the thermostat is off",
+          "timer_durations": "Timer durations",
+          "replace_source": "Replace the original thermostat everywhere"
+        },
+        "data_description": {
+          "run_fan_mode": "The fan mode that keeps the fan running. When the timer ends, the fan goes back to the mode it was in before, such as Auto.",
+          "hide_source": "Hide the original thermostat entity so that only the new one shows on dashboards. It still works, and is unhidden when you delete this thermostat.",
+          "default_duration": "How long the fan runs when the timer starts without a duration. You can change it later with the Fan timer duration entity.",
+          "min_runtime": "At the start of each hour, if the heating, cooling or fan ran for less than this many minutes in the past hour, the fan runs for this many minutes. 0 turns this off. You can change it later with the Minimum runtime per hour entity.",
+          "run_when_off": "Also run the fan for the minimum runtime per hour when the thermostat's mode is Off. Leave unchecked to skip the minimum while it is off.",
+          "timer_durations": "Durations offered as timed fan modes, such as Low for 1 hour, in the thermostat's fan mode list and on the thermostat card. Pick from the list or type a number of minutes.",
+          "replace_source": "Give the new thermostat the original's entity ID, so every dashboard card, automation and script that used the original thermostat uses the new one, with its fan timer, without editing them. The original is renamed to end in _original. Turn this off, or delete this helper, to give the original its entity ID back."
+        }
+      }
+    },
+    "error": {
+      "no_fan_modes": "This thermostat has no fan modes, so its fan cannot be run on a timer.",
+      "invalid_duration": "The default timer duration must be between {min} and {max} minutes.",
+      "invalid_timer_durations": "Timer durations must be whole numbers of minutes between {min} and {max}."
+    },
+    "abort": {
+      "already_configured": "This thermostat already has a Southern Thermostat Timer."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Fan timer",
+        "data": {
+          "run_fan_mode": "Fan mode while the timer runs",
+          "hide_source": "Hide the original thermostat",
+          "run_when_off": "Run the minimum while the thermostat is off",
+          "timer_durations": "Timer durations",
+          "replace_source": "Replace the original thermostat everywhere"
+        },
+        "data_description": {
+          "run_fan_mode": "The fan mode that keeps the fan running. When the timer ends, the fan goes back to the mode it was in before, such as Auto.",
+          "hide_source": "Hide the original thermostat entity so that only the new one shows on dashboards.",
+          "run_when_off": "Also run the fan for the minimum runtime per hour when the thermostat's mode is Off. Leave unchecked to skip the minimum while it is off.",
+          "timer_durations": "Durations offered as timed fan modes, such as Low for 1 hour, in the thermostat's fan mode list and on the thermostat card. Pick from the list or type a number of minutes.",
+          "replace_source": "Give the new thermostat the original's entity ID, so every dashboard card, automation and script that used the original thermostat uses the new one, with its fan timer, without editing them. The original is renamed to end in _original. Turn this off, or delete this helper, to give the original its entity ID back."
+        }
+      }
+    },
+    "abort": {
+      "source_missing": "The original thermostat no longer exists."
+    },
+    "error": {
+      "invalid_timer_durations": "Timer durations must be whole numbers of minutes between {min} and {max}."
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "fan_timer_active": {
+            "name": "Fan timer active"
+          },
+          "fan_timer_ends_at": {
+            "name": "Fan timer ends"
+          },
+          "fan_timer_restore_fan_mode": {
+            "name": "Fan mode after timer"
+          },
+          "fan_timer_durations": {
+            "name": "Fan timer durations"
+          }
+        }
+      }
+    },
+    "number": {
+      "fan_timer_duration": {
+        "name": "Fan timer duration"
+      },
+      "min_runtime": {
+        "name": "Minimum runtime per hour"
+      }
+    },
+    "sensor": {
+      "fan_timer_ends": {
+        "name": "Fan timer ends"
+      },
+      "runtime_this_hour": {
+        "name": "Runtime this hour"
+      }
+    },
+    "switch": {
+      "fan_timer": {
+        "name": "Fan timer"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_duration": {
+      "message": "The fan timer duration must be between {min} and {max} minutes."
+    },
+    "invalid_fan_mode": {
+      "message": "Fan mode {fan_mode} is not one of this thermostat's fan modes: {fan_modes}."
+    },
+    "source_unavailable": {
+      "message": "{entity_id} is unavailable, so the fan timer cannot start."
+    },
+    "source_missing": {
+      "message": "The thermostat {source} no longer exists. Delete this Southern Thermostat Timer, or add the thermostat back."
+    }
+  },
+  "services": {
+    "start_fan_timer": {
+      "name": "Start fan timer",
+      "description": "Runs the fan for a while, then puts the fan mode back to what it was before, such as Auto. Starting it while it runs restarts it with the new duration.",
+      "fields": {
+        "duration": {
+          "name": "Duration",
+          "description": "How long the fan runs. Leave empty to use the Fan timer duration entity."
+        },
+        "fan_mode": {
+          "name": "Fan mode",
+          "description": "The fan mode to run in. Leave empty to use the one chosen when the thermostat was set up."
+        }
+      }
+    },
+    "cancel_fan_timer": {
+      "name": "Cancel fan timer",
+      "description": "Stops the fan timer.",
+      "fields": {
+        "restore": {
+          "name": "Restore fan mode",
+          "description": "Put the fan mode back to what it was before the timer started. Turn off to leave the fan as it is."
+        }
+      }
+    }
+  }
+}

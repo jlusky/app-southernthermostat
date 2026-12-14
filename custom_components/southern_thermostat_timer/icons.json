@@ -1,0 +1,36 @@
+{
+  "entity": {
+    "switch": {
+      "fan_timer": {
+        "default": "mdi:fan-clock",
+        "state": {
+          "off": "mdi:fan-off"
+        }
+      }
+    },
+    "number": {
+      "fan_timer_duration": {
+        "default": "mdi:timer-cog-outline"
+      },
+      "min_runtime": {
+        "default": "mdi:fan-auto"
+      }
+    },
+    "sensor": {
+      "fan_timer_ends": {
+        "default": "mdi:timer-sand"
+      },
+      "runtime_this_hour": {
+        "default": "mdi:fan-clock"
+      }
+    }
+  },
+  "services": {
+    "start_fan_timer": {
+      "service": "mdi:fan-clock"
+    },
+    "cancel_fan_timer": {
+      "service": "mdi:fan-remove"
+    }
+  }
+}
