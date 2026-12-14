@@ -4,11 +4,17 @@ from __future__ import annotations
 
 from datetime import timedelta
 import logging
+from typing import Any
 
+from homeassistant.components.climate import (
+    ATTR_FAN_MODE,
+    DOMAIN as CLIMATE_DOMAIN,
+    SERVICE_SET_FAN_MODE,
+)
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryError
+from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.event import async_track_entity_registry_updated_event
 from homeassistant.helpers.storage import Store
@@ -112,7 +118,7 @@ async def async_unload_entry(
 async def async_remove_entry(
     hass: HomeAssistant, entry: SouthernThermostatTimerConfigEntry
 ) -> None:
-    """Unhide the wrapped thermostat and delete saved timer state."""
+    """Put the fan back, unhide the wrapped thermostat and delete saved state."""
     registry = er.async_get(hass)
     try:
         source_entity_id = er.async_validate_entity_id(
@@ -120,9 +126,41 @@ async def async_remove_entry(
         )
     except vol.Invalid:
         source_entity_id = None
+    store: Store[dict[str, Any]] = Store(
+        hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
+    )
     if source_entity_id is not None:
         _async_set_source_hidden(hass, source_entity_id, False)
-    await Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}").async_remove()
+        await _async_restore_on_remove(hass, source_entity_id, await store.async_load())
+    await store.async_remove()
+
+
+async def _async_restore_on_remove(
+    hass: HomeAssistant, source_entity_id: str, data: dict[str, Any] | None
+) -> None:
+    """If a fan timer was running, put the fan mode back before it is forgotten."""
+    if not data:
+        return
+    if data.get("ends_at") is not None:
+        fan_mode = data.get("restore_fan_mode")
+    else:
+        fan_mode = data.get("pending_restore")
+    if fan_mode is None:
+        return
+    try:
+        await hass.services.async_call(
+            CLIMATE_DOMAIN,
+            SERVICE_SET_FAN_MODE,
+            {ATTR_ENTITY_ID: source_entity_id, ATTR_FAN_MODE: fan_mode},
+            blocking=True,
+        )
+    except HomeAssistantError as err:
+        _LOGGER.warning(
+            "Could not put the fan mode of %s back to %s: %s",
+            source_entity_id,
+            fan_mode,
+            err,
+        )
 
 
 @callback

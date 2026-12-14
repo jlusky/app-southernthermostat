@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 
 from freezegun.api import FrozenDateTimeFactory
@@ -550,3 +551,92 @@ async def test_unreported_restore_is_forgotten(
     set_source(hass, fan_mode="Auto low")
     await hass.async_block_till_done()
     assert hass.states.get(SWITCH).state == "off"
+
+
+async def test_remove_restores_fan(hass: HomeAssistant, setup_entry) -> None:
+    """Deleting the helper while the timer runs puts the fan mode back."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    set_source(hass, fan_mode="Low")
+    await hass.async_block_till_done()
+
+    assert await hass.config_entries.async_remove(setup_entry.entry_id)
+    await hass.async_block_till_done()
+    assert calls[-1].data == {"entity_id": SOURCE, "fan_mode": "Auto low"}
+
+
+async def test_reload_keeps_unreported_restore(
+    hass: HomeAssistant, setup_entry
+) -> None:
+    """A restore not yet reported still protects a new timer after a reload."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    set_source(hass, fan_mode="Low")
+    await hass.async_block_till_done()
+    # Stop sends Auto low; the thermostat has not reported it yet.
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": SWITCH}, blocking=True
+    )
+    assert await hass.config_entries.async_reload(setup_entry.entry_id)
+    await hass.async_block_till_done()
+
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    assert calls[-1].data["fan_mode"] == "Low"
+    assert (
+        hass.states.get(CLIMATE).attributes["fan_timer_restore_fan_mode"] == "Auto low"
+    )
+    set_source(hass, fan_mode="Auto low")
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH).state == "on"
+
+
+async def test_failed_restart_after_manual_change_stays_off(
+    hass: HomeAssistant, setup_entry
+) -> None:
+    """A fan mode change during a failing restart is not undone by the rollback."""
+    async_mock_service(hass, "climate", "set_fan_mode")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    set_source(hass, fan_mode="Low")
+    await hass.async_block_till_done()
+
+    async def _change_then_fail(call: ServiceCall) -> None:
+        set_source(
+            hass,
+            fan_mode="Circulation",
+            fan_modes=["Auto low", "Low", "Circulation"],
+        )
+        for _ in range(5):
+            await asyncio.sleep(0)
+        raise HomeAssistantError("thermostat did not respond")
+
+    hass.services.async_register("climate", "set_fan_mode", _change_then_fail)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "southern_thermostat_timer",
+            "start_fan_timer",
+            {"entity_id": CLIMATE, "fan_mode": "Auto low"},
+            blocking=True,
+        )
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH).state == "off"
+
+
+async def test_hourly_minimum_under_a_minute(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """A minimum under one minute still gets a make-up run."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    hour = _top_of_next_hour()
+    await _move_to(hass, freezer, hour + timedelta(minutes=1))
+    await _set_min_runtime(hass, 0.5)
+
+    await _move_to(hass, freezer, hour + timedelta(hours=1))
+    assert calls[-1].data == {"entity_id": SOURCE, "fan_mode": "Low"}

@@ -118,6 +118,9 @@ class FanTimer:
         # reported. Its report must not count as someone else's change.
         self._restore_sent: str | None = None
         self._restore_sent_at: datetime | None = None
+        # Changes whenever the timer is started or cleared, so a failed start
+        # can tell whether something else changed the timer meanwhile.
+        self._generation = 0
 
     @property
     def _unreported_restore(self) -> str | None:
@@ -175,6 +178,9 @@ class FanTimer:
             if (ends_at := data.get("ends_at")) is not None:
                 self.ends_at = dt_util.parse_datetime(ends_at)
             self.minimum_run = data.get("minimum_run", False) and self.active
+            self._restore_sent = data.get("restore_sent")
+            if (sent_at := data.get("restore_sent_at")) is not None:
+                self._restore_sent_at = dt_util.parse_datetime(sent_at)
             if (min_runtime := data.get("min_runtime_minutes")) is not None:
                 self.min_runtime_minutes = min_runtime
             self._async_resume_runtime(data)
@@ -255,7 +261,9 @@ class FanTimer:
     ) -> None:
         duration = duration or self.duration
         minutes = duration.total_seconds() / 60
-        if not MIN_DURATION_MINUTES <= minutes <= MAX_DURATION_MINUTES:
+        # A make-up run lasts the hourly minimum, which may be under a minute.
+        too_short = minutes < MIN_DURATION_MINUTES and not (minimum_run and minutes > 0)
+        if too_short or minutes > MAX_DURATION_MINUTES:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="invalid_duration",
@@ -279,6 +287,8 @@ class FanTimer:
             )
 
         previous = (self.ends_at, self.active_fan_mode, self.minimum_run)
+        previous_running = self._running
+        previous_runtime = self._runtime_seconds
         was_active = self.active
         if not was_active:
             # Only remember the mode from before the first start, so that
@@ -297,6 +307,8 @@ class FanTimer:
         self.active_fan_mode = run_mode
         self.minimum_run = minimum_run
         self.ends_at = dt_util.utcnow() + duration
+        self._generation += 1
+        generation = self._generation
         self._schedule_expire()
         self._async_update_running(self._is_running(state))
         self._async_save()
@@ -311,11 +323,22 @@ class FanTimer:
             try:
                 await self._async_set_source_fan_mode(run_mode)
             except HomeAssistantError:
+                if self._generation != generation:
+                    # Something else, such as a fan mode change at the
+                    # thermostat, already stopped or replaced this timer.
+                    raise
                 if was_active:
                     # Keep the timer that was already running, and the fan
                     # mode it returns to.
                     self.ends_at, self.active_fan_mode, self.minimum_run = previous
                     self._schedule_expire()
+                    if not previous_running:
+                        # Do not count the failed attempt, for example while
+                        # an idle make-up run was going.
+                        self._runtime_seconds = previous_runtime
+                        self._runtime_checked_at = dt_util.utcnow()
+                        self._running = False
+                    self._async_update_running(self._is_running(self.source_state))
                     self._async_save()
                     self._async_notify()
                 else:
@@ -365,6 +388,7 @@ class FanTimer:
         self.active_fan_mode = None
         self.restore_fan_mode = None
         self.minimum_run = False
+        self._generation += 1
         self._async_update_running(self._is_running(self.source_state))
         self._async_save()
         self._async_notify()
@@ -403,6 +427,7 @@ class FanTimer:
         # its report can lag behind a fan mode we just set.
         self._restore_sent = fan_mode
         self._restore_sent_at = dt_util.utcnow()
+        self._async_save()
         try:
             await self._async_set_source_fan_mode(fan_mode)
         except HomeAssistantError as err:
@@ -575,6 +600,10 @@ class FanTimer:
             "runtime_checked_at": dt_util.utcnow().isoformat(),
             "running": self._running,
             "minimum_run": self.minimum_run,
+            "restore_sent": self._restore_sent,
+            "restore_sent_at": self._restore_sent_at.isoformat()
+            if self._restore_sent_at
+            else None,
         }
 
 
