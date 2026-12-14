@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!--
+    Southern Thermostat Timer logo, based on the vscode-ha-config logo with a
+    fan and timer in place of the gear. Render the PNGs with scripts/render-logo.mjs.
+  -->
+  <rect width="128" height="128" rx="24" fill="#1d2b3a"/>
+  <!-- House outline with a chimney on the right slope -->
+  <path d="M28 104 V62 L64 28 L82 45 V34 H92 V54.4 L100 62 V104 Z"
+        fill="none" stroke="#ffffff" stroke-width="6" stroke-linejoin="round"/>
+  <!--
+    Timer in Home Assistant blue, centered at (64, 72) like the gear: a faint
+    full dial (radius 21) with the time remaining as a solid arc from 12 o'clock.
+  -->
+  <circle cx="64" cy="72" r="21" fill="none" stroke="#41bdf5" stroke-opacity="0.3" stroke-width="5"/>
+  <path d="M64 51 A21 21 0 1 1 43 72" fill="none" stroke="#41bdf5" stroke-width="5" stroke-linecap="round"/>
+  <!-- Three-blade fan inside the dial, with a hub -->
+  <path fill="#41bdf5" d="M64.00 67.80 C68.50 65.50, 74.50 61.50, 72.20 56.80 C70.20 53.00, 62.50 53.80, 60.80 58.80 C59.80 62.00, 61.00 65.40, 64.00 67.80 Z M67.64 74.10 C67.38 79.15, 67.84 86.34, 73.06 86.70 C77.35 86.87, 80.51 79.80, 77.03 75.83 C74.76 73.36, 71.22 72.70, 67.64 74.10 Z M60.36 74.10 C56.12 71.35, 49.66 68.16, 46.74 72.50 C44.45 76.13, 48.99 82.40, 54.17 81.37 C57.44 80.64, 59.78 77.90, 60.36 74.10 Z"/>
+  <circle cx="64" cy="72" r="4.6" fill="#41bdf5"/>
+  <circle cx="64" cy="72" r="1.9" fill="#1d2b3a"/>
+</svg>

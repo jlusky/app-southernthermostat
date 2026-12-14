@@ -1,3 +1,5 @@
+<img src="assets/logo.png" alt="Southern Thermostat Timer logo" width="128" align="right">
+
 # Southern Thermostat Timer
 
 A Home Assistant integration that adds a fan timer to any thermostat.
@@ -148,6 +150,13 @@ entities:
 ```
 
 ## Development
+
+The logo source is `assets/logo.svg`. After editing it, render the PNGs (the brand images Home Assistant shows, and the README logo) with:
+
+```bash
+npm install --no-save @resvg/resvg-js
+node scripts/render-logo.mjs
+```
 
 Tests use [pytest-homeassistant-custom-component](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component) and run on Linux or macOS:
 
