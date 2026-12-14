@@ -125,6 +125,9 @@ class FanTimer:
         # Changes whenever the timer is started or cleared, so a failed start
         # can tell whether something else changed the timer meanwhile.
         self._generation = 0
+        # Set by async_shutdown. A stopped instance must not schedule an
+        # expiry or send fan mode commands: the next setup takes over.
+        self._shut_down = False
 
     @property
     def _unreported_restore(self) -> str | None:
@@ -211,6 +214,10 @@ class FanTimer:
 
     async def async_shutdown(self) -> None:
         """Stop listening and save now, so a reload or restart resumes the timer."""
+        self._shut_down = True
+        # A start still waiting for the thermostat must not roll back and
+        # re-arm an expiry on this stopped instance.
+        self._generation += 1
         if self._unsub_expire is not None:
             self._unsub_expire()
             self._unsub_expire = None
@@ -264,6 +271,8 @@ class FanTimer:
     async def _async_start(
         self, duration: timedelta | None, fan_mode: str | None, minimum_run: bool
     ) -> None:
+        if self._shut_down:
+            return
         duration = duration or self.duration
         minutes = duration.total_seconds() / 60
         # A make-up run lasts the hourly minimum, which may be under a minute.
@@ -357,7 +366,7 @@ class FanTimer:
             await self._async_cancel(restore)
 
     async def _async_cancel(self, restore: bool) -> None:
-        if not self.active:
+        if self._shut_down or not self.active:
             return
         restore_mode = self.restore_fan_mode
         self._clear()
@@ -402,6 +411,8 @@ class FanTimer:
 
     async def _async_expire(self, _now: datetime) -> None:
         async with self._lock:
+            if self._shut_down:
+                return
             if self.ends_at is None or self.ends_at > dt_util.utcnow():
                 # Cancelled or restarted while waiting for the lock.
                 return
@@ -569,20 +580,26 @@ class FanTimer:
         minimum = timedelta(minutes=self.min_runtime_minutes)
         if not minimum or ran >= minimum:
             return
-        if self.active and not self.minimum_run:
-            # A timer someone started is running; leave it alone.
-            return
-        state = self.source_state
-        if not self.run_when_off and state is not None and state.state == HVACMode.OFF:
-            return
-        _LOGGER.debug(
-            "%s ran %s last hour, less than the minimum %s; running the fan",
-            self.source_entity_id,
-            ran,
-            minimum,
-        )
         try:
-            await self.async_start(minimum, minimum_run=True)
+            async with self._lock:
+                # Check under the lock: a timer someone started while this
+                # waited for it must not be replaced by the make-up run.
+                if self.active and not self.minimum_run:
+                    return
+                state = self.source_state
+                if (
+                    not self.run_when_off
+                    and state is not None
+                    and state.state == HVACMode.OFF
+                ):
+                    return
+                _LOGGER.debug(
+                    "%s ran %s last hour, less than the minimum %s; running the fan",
+                    self.source_entity_id,
+                    ran,
+                    minimum,
+                )
+                await self._async_start(minimum, None, True)
         except HomeAssistantError as err:
             _LOGGER.warning(
                 "Could not run the fan of %s for its hourly minimum: %s",

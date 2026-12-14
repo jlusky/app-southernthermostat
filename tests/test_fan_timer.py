@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -677,3 +678,92 @@ async def test_failed_restart_keeps_heating_runtime(
 
     await async_update_entity(hass, RUNTIME)
     assert float(hass.states.get(RUNTIME).state) == 2.0
+
+
+async def test_remove_with_failed_restore_notifies(
+    hass: HomeAssistant, setup_entry
+) -> None:
+    """If the fan mode cannot be put back on removal, the user is told."""
+    async_mock_service(hass, "climate", "set_fan_mode")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    set_source(hass, fan_mode="Low")
+    await hass.async_block_till_done()
+
+    async def _fail(call: ServiceCall) -> None:
+        raise HomeAssistantError("thermostat did not respond")
+
+    hass.services.async_register("climate", "set_fan_mode", _fail)
+    with patch(
+        "custom_components.southern_thermostat_timer.persistent_notification.async_create"
+    ) as create:
+        assert await hass.config_entries.async_remove(setup_entry.entry_id)
+        await hass.async_block_till_done()
+    assert create.call_count == 1
+    message = create.call_args.args[1]
+    assert SOURCE in message
+    assert "Auto low" in message
+
+
+async def test_unload_during_failing_restart_arms_nothing(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """A restart that fails after the entry unloaded does not re-arm the timer."""
+    async_mock_service(hass, "climate", "set_fan_mode")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": SWITCH}, blocking=True
+    )
+    set_source(hass, fan_mode="Low")
+    await hass.async_block_till_done()
+
+    sent: list[str] = []
+
+    async def _unload_then_fail(call: ServiceCall) -> None:
+        sent.append(call.data["fan_mode"])
+        if len(sent) == 1:
+            await hass.config_entries.async_unload(setup_entry.entry_id)
+            raise HomeAssistantError("thermostat did not respond")
+
+    hass.services.async_register("climate", "set_fan_mode", _unload_then_fail)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "southern_thermostat_timer",
+            "start_fan_timer",
+            {"entity_id": CLIMATE, "fan_mode": "Auto low", "duration": {"hours": 1}},
+            blocking=True,
+        )
+
+    # The original timer would have ended after 30 minutes.
+    freezer.tick(timedelta(minutes=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert sent == ["Auto low"]
+
+
+async def test_hourly_check_does_not_replace_queued_user_timer(
+    hass: HomeAssistant, setup_entry, freezer: FrozenDateTimeFactory
+) -> None:
+    """A timer started while the hourly check waits keeps its own duration."""
+    calls = async_mock_service(hass, "climate", "set_fan_mode")
+    hour = _top_of_next_hour()
+    await _move_to(hass, freezer, hour - timedelta(minutes=1))
+    await _set_min_runtime(hass, 10)
+
+    timer = setup_entry.runtime_data
+    # Hold the lock, as an expiry restore would, so both starts queue up.
+    await timer._lock.acquire()
+    user_start = hass.async_create_task(timer.async_start(timedelta(minutes=30)))
+    await asyncio.sleep(0)
+    freezer.move_to(hour)
+    hourly = hass.async_create_task(timer._async_hourly_check(hour))
+    await asyncio.sleep(0)
+    timer._lock.release()
+    await user_start
+    await hourly
+    await hass.async_block_till_done()
+
+    assert timer.minimum_run is False
+    # The user start runs once the lock is free, at the top of the hour.
+    assert timer.ends_at == hour + timedelta(minutes=30)
+    assert len(calls) == 1

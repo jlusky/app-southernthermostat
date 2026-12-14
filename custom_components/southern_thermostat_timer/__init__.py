@@ -6,6 +6,7 @@ from datetime import timedelta
 import logging
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.components.climate import (
     ATTR_FAN_MODE,
     DOMAIN as CLIMATE_DOMAIN,
@@ -160,6 +161,16 @@ async def _async_restore_on_remove(
             source_entity_id,
             fan_mode,
             err,
+        )
+        # Nothing will retry once the saved state is gone, so tell the user.
+        persistent_notification.async_create(
+            hass,
+            f"A fan timer was running on {source_entity_id} when its Southern "
+            f"Thermostat Timer was deleted, and its fan mode could not be put "
+            f"back to {fan_mode}. Set the fan mode to {fan_mode} on the "
+            f"thermostat yourself.",
+            title="Southern Thermostat Timer: set the fan mode back",
+            notification_id=f"{DOMAIN}_restore_{source_entity_id}",
         )
 
 
