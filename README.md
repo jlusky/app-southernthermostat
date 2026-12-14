@@ -1,6 +1,6 @@
-<img src="assets/logo.png" alt="Southern Thermostat Timer logo" width="128" align="right">
-
-# Southern Thermostat Timer
+<h1 align="center">
+  <img src="assets/header.png" width="720" alt="Southern Thermostat Timer: fan timer and hourly minimum runtime for Home Assistant thermostats">
+</h1>
 
 A Home Assistant integration that adds a fan timer to any thermostat.
 
@@ -151,7 +151,7 @@ entities:
 
 ## Development
 
-The logo source is `assets/logo.svg`. After editing it, render the PNGs (the brand images Home Assistant shows, and the README logo) with:
+The logo source is `assets/logo.svg`, and the README banner source is `assets/header.svg`. After editing either, render the PNGs with:
 
 ```bash
 npm install --no-save @resvg/resvg-js
